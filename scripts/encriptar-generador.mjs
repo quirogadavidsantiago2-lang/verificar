@@ -3,7 +3,7 @@
 // y escribe una página de acceso que lo descifra EN EL NAVEGADOR. Sin la clave el contenido no se puede leer.
 //
 // Uso:  node scripts/encriptar-generador.mjs IA_DE_CERTIFICADOS_profesional.html generador/index.html
-// La clave se pide por teclado (no se muestra ni queda en el historial). Mínimo 14 caracteres.
+// La clave se pide por teclado (no se muestra ni queda en el historial). Mínimo 7 caracteres.
 // Nunca subas el HTML sin cifrar al repositorio: contiene las plantillas y las firmas.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -18,10 +18,10 @@ const ITER = 600000;
 async function pedirClave() {
   const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: process.stdin.isTTY });
   if (process.stdin.isTTY) rl._writeToOutput = (s) => { if (s.startsWith('Clave')) process.stdout.write(s); }; // oculta lo que se teclea
-  return new Promise((ok) => rl.question('Clave del generador (mín. 14 caracteres): ', (r) => { rl.close(); if (process.stdin.isTTY) console.log(); ok(r); }));
+  return new Promise((ok) => rl.question('Clave del generador (mín. 7 caracteres): ', (r) => { rl.close(); if (process.stdin.isTTY) console.log(); ok(r); }));
 }
 const clave = await pedirClave();
-if (clave.length < 14) { console.error('✖ La clave es muy corta: usa al menos 14 caracteres (una frase larga es lo mejor).'); process.exit(1); }
+if (clave.length < 7) { console.error('✖ La clave es muy corta: usa al menos 7 caracteres (una frase larga es lo mejor).'); process.exit(1); }
 
 const sal = randomBytes(16), iv = randomBytes(12);
 const base = await c.subtle.importKey('raw', new TextEncoder().encode(clave), 'PBKDF2', false, ['deriveKey']);
