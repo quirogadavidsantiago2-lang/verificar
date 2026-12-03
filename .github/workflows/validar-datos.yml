@@ -1,0 +1,38 @@
+name: Validar lotes (data/*.json)
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validar-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Validar formato de data/*.json
+        run: node scripts/validate-data.mjs data
+      - name: Los lotes publicados no se editan ni se borran
+        if: ${{ vars.PERMITIR_EDITAR_LOTES != '1' }}
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then BASE="${{ github.event.pull_request.base.sha }}"; else BASE="${{ github.event.before }}"; fi
+          sh scripts/lotes-inmutables.sh "$BASE" "${{ github.sha }}"
+      - name: Instalar dependencias de pruebas
+        run: npm ci
+      - name: Instalar Chromium para Playwright
+        run: npx playwright install --with-deps chromium
+      - name: Probar verificador y escáner con datos ficticios
+        run: npm test

@@ -1,0 +1,14 @@
+{
+  "name": "verificar",
+  "description": "Sitio estático (GitHub Pages, sin servidor ni costos) que verifica certificados al escanear su código QR. El QR apunta a `…/?c=XXXX-YYYY`; la página consulta el lote `XXXX` y muestra el registro `YYYY`.",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/data.test.mjs && playwright test",
+    "test:browser": "playwright test"
+  },
+  "type": "module",
+  "devDependencies": {
+    "@playwright/test": "1.58.2",
+    "qrcode": "1.5.4"
+  }
+}

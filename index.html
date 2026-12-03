@@ -1,65 +1,95 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="es">
 <head>
-<meta charset="UTF-8">
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0b2a4a">
 <title>Verificación de certificados · E&amp;F Grupo Empresarial</title>
-<style>
-:root{--bg:#f3f5f8;--card:#fff;--tx:#14233a;--mut:#5b6b82;--navy:#0b2a4a;--red:#d71920;--ok:#12803c;--okbg:#e6f6ec;--bad:#b3261e;--badbg:#fdecea;--bd:#d9e0ea}
-@media (prefers-color-scheme:dark){:root{--bg:#0e1622;--card:#17212f;--tx:#e8eef7;--mut:#9fb0c6;--bd:#2a3a50;--okbg:#10301d;--badbg:#3a1714;--ok:#58d083;--bad:#ff8a80}}
-*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;background:var(--bg);color:var(--tx);padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
-header{background:var(--navy);color:#fff;padding:22px 16px;border-bottom:5px solid var(--red)}
-header h1{margin:0;font-size:20px}header p{margin:4px 0 0;font-size:13px;opacity:.85}
-main{max-width:560px;margin:0 auto;padding:18px 14px 40px}
-.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:18px;margin-bottom:14px}
-label{font-size:13px;color:var(--mut);display:block;margin-bottom:6px}
-input{width:100%;font-size:18px;letter-spacing:2px;text-transform:uppercase;padding:12px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx)}
-button{margin-top:10px;width:100%;font-size:16px;font-weight:bold;padding:12px;border:0;border-radius:8px;background:var(--red);color:#fff;cursor:pointer}
-.res{display:none}.res.ok{display:block;background:var(--okbg);border-color:var(--ok)}.res.bad{display:block;background:var(--badbg);border-color:var(--bad)}
-.res h2{margin:0 0 10px;font-size:18px}.res.ok h2{color:var(--ok)}.res.bad h2{color:var(--bad)}
-dl{margin:0}dt{font-size:12px;color:var(--mut);margin-top:10px}dd{margin:2px 0 0;font-size:17px;font-weight:bold}
-.note{font-size:13px;color:var(--mut);line-height:1.45;margin-top:14px}
-</style>
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
-<header><h1>Verificación de certificados</h1><p>E&amp;F Grupo Empresarial · Licencia en Seguridad y Salud en el Trabajo</p></header>
+<svg class="sprite" aria-hidden="true">
+  <symbol id="i-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M7 12.5l3.2 3.2L17 8.8" fill="none" stroke="var(--trazo)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-aviso" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M12 6.8v6.4" stroke="var(--trazo)" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="17" r="1.5" fill="var(--trazo)"/></symbol>
+  <symbol id="i-error" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M8.2 8.2l7.6 7.6M15.8 8.2l-7.6 7.6" stroke="var(--trazo)" stroke-width="2.4" stroke-linecap="round"/></symbol>
+</svg>
+<header class="cabecera">
+  <img class="logo" src="assets/logo.svg" alt="" width="40" height="40">
+  <div><p class="marca">E&amp;F Grupo Empresarial</p><h1 class="titulo">Verificación de certificados</h1></div>
+</header>
+<p id="anuncio" class="solo-lectores" role="status" aria-live="polite"></p>
 <main>
-<div class="card">
-<label for="code">Código del certificado (aparece debajo del QR)</label>
-<input id="code" maxlength="9" placeholder="XXXX-XXXX" autocomplete="off" autocapitalize="characters">
-<button id="go" type="button">Verificar</button>
-</div>
-<div id="res" class="card res" role="status" aria-live="polite"></div>
-<p class="note">Compare los datos que aparecen aquí con los del certificado impreso. Si el nombre, el registro o el curso no coinciden, el documento fue alterado. Por privacidad, la cédula se muestra parcialmente.</p>
+  <noscript><p class="hoja cuerpo">Necesitas activar JavaScript para verificar un certificado.</p></noscript>
+
+  <section id="v-inicio" class="hoja cuerpo" hidden>
+    <h2 tabindex="-1">Verifica un certificado</h2>
+    <p class="sub sep">Escanea el código QR del certificado o escribe su código.</p>
+    <button type="button" id="btn-escanear" class="btn btn-principal">Escanear código QR</button>
+    <p id="aviso" class="aviso" role="alert" hidden></p>
+    <div id="escaner" hidden>
+      <div class="visor"><video id="video" playsinline muted></video><div class="marco" aria-hidden="true"></div></div>
+      <p id="escaner-msg" class="sub" role="status"></p>
+      <button type="button" id="btn-cancelar" class="btn">Cancelar</button>
+    </div>
+    <form id="form-codigo" class="manual" novalidate>
+      <label for="codigo">Código del certificado (debajo del QR)</label>
+      <div class="fila">
+        <input id="codigo" type="text" placeholder="XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" enterkeyhint="go" maxlength="70">
+        <button type="submit" class="btn">Verificar</button>
+      </div>
+      <p id="aviso-codigo" class="aviso" role="alert" hidden></p>
+    </form>
+  </section>
+
+  <section id="v-cargando" class="hoja cuerpo" aria-busy="true" hidden>
+    <h2 class="h2-m" tabindex="-1">Verificando certificado…</h2>
+    <div class="sk"></div><div class="sk"></div><div class="sk"></div>
+  </section>
+
+  <section id="v-valido" class="hoja" data-tono="ok" hidden>
+    <div class="estado">
+      <svg class="icono" aria-hidden="true"><use href="#i-ok"/></svg>
+      <div><h2 tabindex="-1">Certificado válido</h2><p class="sub">Registrado en E&amp;F Grupo Empresarial. Consultado el <time id="v-fecha"></time></p></div>
+    </div>
+    <div class="cuerpo">
+      <p class="titular" id="v-nombre"></p>
+      <dl>
+        <div class="dato" data-campo="c"><dt>Curso</dt><dd></dd></div>
+        <div class="dato" data-campo="h"><dt>Duración</dt><dd></dd></div>
+        <div class="dato" data-campo="f"><dt>Fecha</dt><dd></dd></div>
+        <div class="dato" data-campo="l"><dt>Lugar</dt><dd></dd></div>
+        <div class="dato" data-campo="i"><dt>Instructor</dt><dd></dd></div>
+        <div class="dato" data-campo="d"><dt>Documento (parcial)</dt><dd></dd></div>
+        <div class="dato" data-campo="r" hidden><dt>Registro Rgi</dt><dd class="codigo"></dd></div>
+        <div class="dato"><dt>Código</dt><dd class="codigo" id="v-codigo"></dd></div>
+      </dl>
+      <p class="nota">Compara el nombre, el curso y la fecha con el certificado impreso. Si no coinciden, no lo aceptes y avisa a E&amp;F Grupo Empresarial.</p>
+      <button type="button" id="btn-otro" class="btn btn-principal">Verificar otro</button>
+    </div>
+  </section>
+
+  <section id="v-error" class="hoja" data-tono="aviso" hidden>
+    <div class="estado">
+      <svg class="icono" aria-hidden="true"><use id="e-icono" href="#i-aviso"/></svg>
+      <div><h2 id="e-titulo" tabindex="-1"></h2><p id="e-codigo" class="sub codigo" hidden></p></div>
+    </div>
+    <div class="cuerpo">
+      <p id="e-detalle"></p>
+      <button type="button" id="btn-reintentar" class="btn btn-principal" hidden>Reintentar</button>
+      <button type="button" id="btn-otro2" class="btn">Verificar otro</button>
+    </div>
+  </section>
 </main>
-<script>
-(function(){
-  var input=document.getElementById('code'),res=document.getElementById('res');
-  function fmt(v){return v.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8)}
-  function show(kind,title,rows,extra){
-    res.className='card res '+kind;res.textContent='';
-    var h=document.createElement('h2');h.textContent=title;res.appendChild(h);
-    if(rows){var dl=document.createElement('dl');rows.forEach(function(r){if(!r[1])return;var dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=r[0];dd.textContent=r[1];dl.appendChild(dt);dl.appendChild(dd)});res.appendChild(dl)}
-    if(extra){var p=document.createElement('p');p.className='note';p.textContent=extra;res.appendChild(p)}
-  }
-  async function verify(){
-    var c=fmt(input.value);
-    input.value=c.length>4?c.slice(0,4)+'-'+c.slice(4):c;
-    if(c.length!==8){show('bad','Código incompleto',null,'Escriba los 8 caracteres que aparecen debajo del QR.');return}
-    var batch=c.slice(0,4),suf=c.slice(4);
-    try{
-      var r=await fetch('data/'+batch+'.json',{cache:'no-store'});
-      if(!r.ok)throw new Error('nf');
-      var d=await r.json(),x=d.registros&&d.registros[suf];
-      if(!x)throw new Error('nf');
-      show('ok','Certificado registrado',[['Participante',x.n],['Cédula',x.d],['Curso',x.c],['Intensidad',x.h?x.h+' horas':''],['Registro',x.r],['Lugar y fecha',[x.l,x.f].filter(Boolean).join(', ')],['Instructor',x.i]],'Código '+input.value+'. Verifique que estos datos coincidan con el certificado.');
-    }catch(e){show('bad','Certificado no encontrado',null,'El código no está en el registro. Revise que lo escribió bien; si el problema continúa, comuníquese con E&F Grupo Empresarial.')}
-  }
-  document.getElementById('go').addEventListener('click',verify);
-  input.addEventListener('keydown',function(e){if(e.key==='Enter')verify()});
-  var q=new URLSearchParams(location.search).get('c');
-  if(q){input.value=q;verify()}
-})();
-</script>
+<footer>
+  <p>E&amp;F Grupo Empresarial</p>
+  <!-- Agrega aquí la licencia o resolución de la empresa, si quieres mostrarla como señal de autenticidad. -->
+</footer>
+<script src="assets/app.js"></script>
 </body>
 </html>

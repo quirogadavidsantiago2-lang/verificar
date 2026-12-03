@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b2a4a">
+<title>Página no encontrada · E&amp;F Grupo Empresarial</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:1rem;background:#eef2f6;color:#13202f;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+main{max-width:26rem;background:#fff;border:1px solid #d6dde6;border-top:6px solid #d71920;border-radius:14px;padding:2rem 1.5rem;text-align:center}
+svg{width:64px;height:64px}
+h1{margin:.75rem 0 .5rem;font-size:1.5rem;color:#0b2a4a}
+p{margin:0 0 1.25rem}
+a{display:block;padding:.8rem 1rem;border-radius:10px;background:#0b2a4a;color:#fff;font-weight:600;text-decoration:none}
+a:focus-visible{outline:3px solid #d71920;outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+  <!-- Logo en línea: esta página puede abrirse desde cualquier ruta, así que no usa archivos relativos. -->
+  <svg viewBox="0 0 64 64" role="img" aria-label="E&amp;F Grupo Empresarial"><rect width="64" height="64" rx="12" fill="#0b2a4a"/><text x="32" y="38" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="25" fill="#fff">E&amp;F</text><rect x="14" y="46" width="36" height="5" rx="2.5" fill="#d71920"/></svg>
+  <h1>No encontramos esta página</h1>
+  <p>Puede que el enlace esté incompleto o que la página ya no exista. Si llegaste desde el QR de un certificado, vuelve al inicio y escanéalo de nuevo.</p>
+  <a id="inicio" href="/">Ir a verificar certificados</a>
+</main>
+<script>
+  // Si el sitio vive en usuario.github.io/verificar/, el inicio es /verificar/. Con dominio propio en la raíz, es /.
+  (function () {
+    var BASE = '/verificar/';
+    if (location.pathname.indexOf(BASE) === 0) document.getElementById('inicio').href = BASE;
+  })();
+</script>
+</body>
+</html>
