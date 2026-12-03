@@ -1,0 +1,13 @@
+# Nunca subir el generador sin cifrar, certificados generados, tokens ni claves
+IA_DE_CERTIFICADOS*.html
+*.pptx
+*.xlsx
+*.docx
+*.pdf
+.env
+.env.*
+*.pem
+*.key
+node_modules/
+test-results/
+playwright-report/

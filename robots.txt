@@ -1,0 +1,6 @@
+# Solo se lee si el sitio está en la RAÍZ de un dominio (dominio propio o usuario.github.io).
+# Evita que los buscadores rastreen los archivos con nombres de los lotes.
+User-agent: *
+Disallow: /data/
+# Si el sitio vive en usuario.github.io/verificar/ este archivo NO se lee (ver README).
+Disallow: /verificar/data/
