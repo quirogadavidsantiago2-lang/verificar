@@ -12,6 +12,19 @@ const generator = process.env.GENERADOR_LOCAL;
 const validator = process.env.VALIDATOR_PATH || resolve(import.meta.dirname, '../../scripts/validate-data.mjs');
 const dummyToken = 'github_pat_TESTONLY000000000000';
 const people = [['PERSONA DE PRUEBA UNO', '800000123'], ['PERSONA DE PRUEBA DOS', '800000456'], ['PERSONA DE PRUEBA TRES', '800000789']];
+
+test('diez certificados reales: publicación automática y diez QR descargados',async({page})=>{
+  test.setTimeout(60000);
+  const state=await setup(page,{template:'normal',automaticMerge:true});
+  await page.evaluate(()=>{rows=Array.from({length:10},(_,i)=>['PERSONA DE PRUEBA '+i,'800000'+(100+i)]);renderPreview();checkReady();});
+  const event=page.waitForEvent('download',{timeout:55000});await page.locator('#genBtn').click();const download=await event;
+  expect(state.api.main).toBe(true);expect(state.api.batches).toHaveLength(1);
+  const batch=state.api.batches[0];validateBatch(batch);expect(Object.keys(batch.registros)).toHaveLength(10);
+  const slides=await pptxQRCodes(readFileSync(await download.path()));expect(slides).toHaveLength(10);
+  const urls=Object.keys(batch.registros).map(id=>'https://quirogadavidsantiago2-lang.github.io/verificar/?c='+batch.lote+'-'+id).sort();
+  expect(slides.flatMap(s=>s.decoded.filter(u=>urls.includes(u))).sort()).toEqual(urls);
+  expect(state.errors).toEqual([]);expect(state.api.unexpected).toEqual([]);
+});
 test.skip(!generator, 'Define GENERADOR_LOCAL para probar las plantillas privadas locales.');
 
 async function setup(page, { template = 'normal', format = 'pptx', includeBavariaRgi = true, ...options } = {}) {

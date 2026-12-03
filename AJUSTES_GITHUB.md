@@ -28,7 +28,7 @@ gh api repos/quirogadavidsantiago2-lang/verificar/rulesets
 
 ## Publicación desde el generador
 
-Un token con únicamente **Contents: Read and write** no puede escribir directamente en una `main` que exige `validar`. El flujo aprobado del puente publica el lote en una rama, ofrece un enlace para abrir el PR y espera a su integración y publicación antes de permitir las descargas. No se amplían permisos ni se añade un bypass. Consulta `PUENTE_GENERADOR.md`.
+El flujo automático autorizado utiliza un token con **Contents: Read and write**: crea el lote en una rama, espera `validar` sobre la revisión exacta, permite únicamente el archivo nuevo y avanza main sin force. Las reglas de estado obligatorio siguen aplicándose. Si se añade una regla que exige PR para toda actualización, la emisión automática quedará bloqueada: no se añade ningún bypass. Los cambios del código continúan mediante Pull Request. Consulta `PUENTE_GENERADOR.md`.
 
 El usuario introduce el token solamente en la aplicación, nunca en un archivo ni en el chat; la duración recomendada es de 90 días o menos y el alcance es solo este repositorio.
 

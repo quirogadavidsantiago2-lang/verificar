@@ -4,7 +4,7 @@
   // Cambia la URL del verificador aquí; todos los QR y las consultas a Pages usan esta constante.
   const CONFIG = Object.freeze({
     baseURL: 'https://quirogadavidsantiago2-lang.github.io/verificar/',
-    owner: 'quirogadavidsantiago2-lang', repo: 'verificar', branch: 'main'
+    owner: 'quirogadavidsantiago2-lang', repo: 'verificar', branch: 'main', publicationMode: 'automatic'
   });
   const TOKEN_KEY = 'verificar.githubToken';
   const ID = /^[A-Z0-9]{4}$/;
@@ -24,7 +24,7 @@
     const rng = options.randomBytes || ((a) => global.crypto.getRandomValues(a));
     const now = options.now || (() => new Date());
     const pollMs = options.pollMs === undefined ? 15000 : options.pollMs;
-    const pollAttempts = options.pollAttempts === undefined ? 8 : options.pollAttempts;
+    const pollAttempts = options.pollAttempts === undefined ? 40 : options.pollAttempts;
     const states = new WeakMap();
     const apiRoot = `https://api.github.com/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}`;
     let panel, statusNode, tokenInput, compareLink, checkButton, cancelButton, activeWait;
@@ -51,9 +51,9 @@
         : `GitHub no pudo completar la operación (HTTP ${code}). No se entregaron certificados.`);
       e.status = code; return e;
     }
-    async function api(path, { method = 'GET', body, allow404 = false } = {}) {
+    async function api(path, { method = 'GET', body, allow404 = false, publicRead = false } = {}) {
       const headers = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
-      const saved = token();
+      const saved = publicRead ? '' : token();
       if (saved) headers.Authorization = `Bearer ${saved}`;
       if (body !== undefined) headers['Content-Type'] = 'application/json';
       let response;
@@ -61,6 +61,7 @@
       catch (_) { throw new Error('No se pudo conectar con GitHub. No se entregaron certificados.'); }
       if (allow404 && response.status === 404) return null;
       if (!response.ok) throw errorHTTP(response.status);
+      if (response.status === 204) return null;
       try { return await response.json(); }
       catch (_) { throw new Error('GitHub devolvió una respuesta que no se puede leer.'); }
     }
@@ -212,17 +213,60 @@
         batch.branch = branch;
         batch.compareURL = `https://github.com/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}/compare/${encodeURIComponent(config.branch)}...${encodeURIComponent(branch)}?expand=1`;
         state.published = true; state.expected = stable(payload(batch));
-        if (compareLink) { compareLink.href = batch.compareURL; compareLink.hidden = false; }
-        status('Lote subido a una rama. Mantén esta pestaña abierta. Abre el Pull Request, revisa la Action y fusiónalo en GitHub. Después comprueba la publicación. Los certificados siguen bloqueados.');
+        if (compareLink) { compareLink.href = batch.compareURL; compareLink.hidden = config.publicationMode !== 'manual'; }
+        status(config.publicationMode === 'manual' ? 'Lote subido a una rama. Abre el Pull Request y comprueba la publicación.' : 'Lote enviado. Validando y publicando automáticamente sus ' + batch.codes.length + ' registros. Mantén esta pestaña abierta hasta descargar.');
         return batch;
       }
       throw new Error('No se pudo reservar un lote y una rama nuevos. No se entregaron certificados.');
+    }
+    async function integrateBatch(batch, snap, cancelled) {
+      const state = states.get(batch);
+      noDuplicateRgis(state.records, snap);
+      const ref = await api('/git/ref/heads/' + encodeURIComponent(batch.branch));
+      if (cancelled()) return;
+      const head = ref && ref.object && ref.object.sha;
+      if (!/^[a-f0-9]{40}$/i.test(head || '')) throw new Error('No se pudo identificar la rama del lote.');
+      const comparison = await api('/compare/' + snap.sha + '...' + head);
+      if (cancelled()) return;
+      if (comparison.behind_by > 0) {
+        await api('/merges', {method: 'POST', body: {base: batch.branch, head: snap.sha}});
+        status('Otro lote se publicó primero. Actualizando esta rama y repitiendo la validación…'); return;
+      }
+      if (comparison.status !== 'ahead' || !Array.isArray(comparison.files) || comparison.files.length !== 1 ||
+          comparison.files[0].filename !== 'data/' + batch.lote + '.json' || comparison.files[0].status !== 'added')
+        throw new Error('La rama contiene cambios ajenos al lote. No se publicará automáticamente.');
+      const saved = await api('/contents/data/' + batch.lote + '.json?ref=' + head);
+      if (saved.encoding !== 'base64' || stable(parse(decode(saved.content))) !== state.expected)
+        throw new Error('El lote cambió en la rama. Se ha bloqueado su publicación.');
+      const checks = await api('/commits/' + head + '/check-runs?per_page=100', {publicRead: true});
+      if (cancelled()) return;
+      const validations = (checks.check_runs || []).filter(c => c.name === 'validar' && c.head_sha === head && c.app && c.app.slug === 'github-actions');
+      if (!validations.length || validations.some(c => c.status !== 'completed')) {
+        status('Falta fusionar el lote: validación automática pendiente. Los certificados siguen bloqueados.'); return;
+      }
+      if (validations.some(c => c.conclusion !== 'success')) throw new Error('La validación automática falló. No se publicaron certificados.');
+      const latest = await snapshot();
+      if (cancelled()) return;
+      if (latest.sha !== snap.sha) { status('La base cambió. Se comprobará otra vez antes de publicar.'); return; }
+      noDuplicateRgis(state.records, latest);
+      // Avance atómico, sin force: si main cambió, GitHub rechaza la operación.
+      // Solo se autoriza el único archivo nuevo y la revisión exacta que pasó CI.
+      try { await api('/git/refs/heads/main', {method: 'PATCH', body: {sha: head, force: false}}); }
+      catch (error) {
+        if (error.status === 409 || error.status === 422) { status('La publicación no pudo avanzar. Se reintentará respetando las protecciones de main.'); return; }
+        throw error;
+      }
+      status('Registros publicados automáticamente. Esperando la confirmación de Pages…');
     }
     async function checkPublication(batch, expected, cancelled) {
       if (stable(payload(batch)) !== expected) throw new Error('El lote cambió después de subirlo. No se entregarán certificados.');
       const snap = await snapshot(), onMain = snap.lots.get(batch.lote);
       if (cancelled()) return false;
-      if (!onMain) { status('Falta fusionar el Pull Request en main. Abre el enlace y comprueba de nuevo después de fusionarlo.'); return false; }
+      if (!onMain) {
+        if (config.publicationMode !== 'manual') await integrateBatch(batch, snap, cancelled);
+        else status('Falta fusionar el Pull Request en main. Abre el enlace y comprueba de nuevo después de fusionarlo.');
+        return false;
+      }
       if (stable(onMain) !== expected) throw new Error('El código del lote aparece en main con otro contenido. Genera un lote nuevo.');
       const url = new URL('data/' + batch.lote + '.json', base); url.searchParams.set('_verificar', String(now().getTime()));
       let response;
@@ -277,7 +321,7 @@
       panel = doc.createElement('section'); panel.id = 'certbridge-panel';
       panel.style.cssText = 'box-sizing:border-box;max-width:1100px;margin:18px auto;padding:18px;border:1px solid #aab4c0;border-radius:12px;background:#f5f8fc;color:#14253a;font:15px/1.5 system-ui;';
       const heading = doc.createElement('h2'); heading.textContent = 'Publicación y verificación del lote'; panel.append(heading);
-      const help = doc.createElement('p'); help.textContent = 'Usa un fine-grained token que venza en 90 días o menos, limitado a este repositorio, con Contents: Read and write. Se conserva solo en sessionStorage de esta pestaña. Cada lote crea una rama y debes abrir y fusionar su Pull Request; no se escribe directamente en main. Mantén esta pestaña abierta, sin recargarla, hasta descargar los certificados: se conservan solo en memoria mientras fusionas el Pull Request.'; panel.append(help);
+      const help = doc.createElement('p'); help.textContent = 'Usa un fine-grained token limitado a este repositorio, con Contents: Read and write y vencimiento máximo de 90 días. Solo se guarda en sessionStorage. Los lotes nuevos se validan en una rama y se publican automáticamente. Mantén esta pestaña abierta hasta confirmar los registros y descargar los certificados.'; panel.append(help);
       const label = doc.createElement('label'); label.textContent = 'Token de GitHub '; label.htmlFor = 'certbridge-token'; panel.append(label);
       tokenInput = doc.createElement('input'); tokenInput.id = 'certbridge-token'; tokenInput.type = 'password'; tokenInput.autocomplete = 'off'; tokenInput.spellcheck = false; tokenInput.style.cssText = 'width:min(100%,580px);padding:10px;'; tokenInput.value = token(); panel.append(tokenInput);
       const clear = doc.createElement('button'); clear.type = 'button'; clear.id = 'certbridge-clear'; clear.textContent = 'Borrar token'; clear.onclick = clearToken; panel.append(clear);
