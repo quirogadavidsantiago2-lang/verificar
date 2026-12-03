@@ -42,7 +42,7 @@ scripts/validate-data.mjs   Validador del formato de data/*.json
 
 ## Cómo agregar un lote
 
-1. El generador sube `data/<LOTE>.json` (o lo subes a mano: *Add file → Upload files*) (el nombre del archivo debe ser igual al campo `"lote"`). No borres ni edites lotes anteriores.
+1. El generador prepara `data/<LOTE>.json` en una rama nueva y ofrece un enlace para abrir el Pull Request. También puedes subir el lote a mano: *Add file → Upload files → Create a new branch*. El nombre del archivo debe ser igual al campo `"lote"`. No borres ni edites lotes anteriores.
 2. En cuanto entra el push, la Action **Validar lotes** revisa todos los archivos. Si algo está mal, falla con un mensaje por archivo y registro (✗ rojo en el commit).
 3. GitHub Pages publica el cambio en uno o dos minutos. Prueba abriendo `…/?c=<LOTE>-<REGISTRO>`.
 
@@ -84,7 +84,9 @@ El generador contiene las plantillas y **las firmas** del instructor y del geren
 2. Sube solo `generador/index.html`. Quedará en `…/generador/` y pide la clave en el navegador.
 3. La clave es la única protección: usa una frase larga y única, y no la compartas por chat. Si la pierdes, vuelve a cifrar con otra.
 4. El PDF de las plantillas E&F necesita el `.exe` local; en línea sirven PowerPoint y el PDF de Bolívar.
-5. El contador de Rgi se guarda en cada navegador, no se comparte entre equipos.
+5. El puente consulta los lotes de `main` para sugerir el siguiente Rgi y comprobar su unicidad. Conserva también el aviso de números ya usados en el navegador. Las descargas esperan a que el PR esté integrado y el lote exacto aparezca en Pages.
+
+El código público del puente no contiene las plantillas ni las firmas. Consulta [PUENTE_GENERADOR.md](PUENTE_GENERADOR.md) para actualizar la copia local, probar con una API simulada y cifrar el generador con una clave que solo escribes tú.
 
 ## Privacidad
 

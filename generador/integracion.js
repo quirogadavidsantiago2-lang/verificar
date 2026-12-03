@@ -1,0 +1,116 @@
+/* Integration helpers for the user's private, local certificate generator.
+ * Contains no templates, signatures, credentials or personal records. */
+'use strict';
+
+function bridgeMaskDocument(value) {
+  const digits = String(value ?? '').replace(/\D/g, '').slice(-3);
+  if (!digits) throw new Error('Cada participante necesita un documento con dígitos.');
+  return '***' + digits;
+}
+
+function bridgeApplyRgiSuggestion(next) {
+  const number = Number(next);
+  if (!Number.isSafeInteger(number) || number < 1) return;
+  for (const input of [regInicioInput, regInicioBavariaInput]) {
+    const present = Number(input.value);
+    if (!Number.isSafeInteger(present) || present < number) input.value = String(number);
+  }
+  updateLivePreview();
+}
+
+async function bridgeBeginEmission(participants) {
+  if (!window.CertBridge) throw new Error('No se pudo cargar el puente de publicación.');
+  const template = currentTemplate;
+  const usesRgi = template !== 'bolivar' && (template !== 'bavaria' || incluirRegBavaria.checked);
+  const rgiInput = template === 'bavaria' ? regInicioBavariaInput : regInicioInput;
+  const localNext = Math.max(leerRgi('ef'), leerRgi('bav'));
+  if (usesRgi && localNext && Number(rgiInput.value) < localNext && !confirm(
+    'El último registro usado en este equipo fue Rgi.' + (localNext - 1)
+      + '. Vas a empezar en Rgi.' + rgiInput.value
+      + ' y repetirías números ya emitidos. ¿Continuar de todos modos?')) {
+    setStatus('Generación cancelada: revisa el número de registro inicial.', 'err');
+    return null;
+  }
+  setStatus('Consultando lotes y registros existentes en GitHub…');
+  bridgeApplyRgiSuggestion(await CertBridge.suggestNextRgi());
+  const date = courseDate();
+  const hours = horasInput.value.trim();
+  const place = ciudadInput.value.trim();
+  const instructor = instructorNombreInput.value.trim();
+  if (!date.valid || !(Number(hours.replace(',', '.')) > 0) || !place || !instructor)
+    throw new Error('Completa horas, ciudad, fecha válida e instructor antes de publicar.');
+  const first = Number(rgiInput.value);
+  if (usesRgi && (!Number.isSafeInteger(first) || first < 1
+      || !Number.isSafeInteger(first + participants.length - 1)))
+    throw new Error('El registro Rgi inicial debe ser un entero positivo válido.');
+  const dateText = (date.second === null ? date.day : date.day + ' y ' + date.second)
+    + ' de ' + monthNames[date.month - 1] + ' de ' + date.year;
+  const course = template === 'bolivar' ? cursoInput.value.trim() : cursoInput.value.trim().toUpperCase();
+  const records = participants.map(([name, id], index) => ({
+    n: name, d: bridgeMaskDocument(id), c: course, h: hours, l: place, f: dateText, i: instructor,
+    ...(usesRgi ? {r: 'Rgi.' + (first + index)} : {})
+  }));
+  const batch = await CertBridge.prepare(records);
+  setStatus('Publicando el lote nuevo en una rama de GitHub…');
+  return await CertBridge.publish(batch);
+}
+
+function bridgeDecoratePptxSlide(zip, xml, rels, slideNumber, certificate, template) {
+  if (!certificate || !/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(certificate.code)
+      || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(certificate.qrDataUrl))
+    throw new Error('El QR del certificado no es válido.');
+  const emu = points => Math.round(points * 12700);
+  const top = template === 'bomberos' ? 237 : 247;
+  const left = 641, size = 84, coverLeft = 638, coverWidth = 91, coverHeight = 100;
+  let shapeId = Math.max(1, ...Array.from(xml.matchAll(/<p:cNvPr\b[^>]*\bid="(\d+)"/g), m => Number(m[1]))) + 1;
+  const relationship = 'rId' + (Math.max(1, ...Array.from(rels.matchAll(/\bId="rId(\d+)"/g), m => Number(m[1]))) + 1);
+  const media = 'verificacion-' + slideNumber + '.png';
+  zip.file('ppt/media/' + media, b64ToUint8(certificate.qrDataUrl.split(',')[1]));
+  if (!rels.includes('</Relationships>') || !xml.includes('</p:spTree>'))
+    throw new Error('La estructura de la plantilla PPTX no es compatible.');
+  rels = rels.replace('</Relationships>', '<Relationship Id="' + relationship
+    + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/' + media + '"/></Relationships>');
+  const transform = (x, y, w, h) => '<a:xfrm><a:off x="' + emu(x) + '" y="' + emu(y)
+    + '"/><a:ext cx="' + emu(w) + '" cy="' + emu(h) + '"/></a:xfrm>';
+  const rect = '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>';
+  const white = '<p:sp><p:nvSpPr><p:cNvPr id="' + shapeId++ + '" name="Fondo de verificación"/>'
+    + '<p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>' + transform(coverLeft, top, coverWidth, coverHeight)
+    + rect + '<a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr></p:sp>';
+  const picture = '<p:pic><p:nvPicPr><p:cNvPr id="' + shapeId++ + '" name="QR de verificación"/>'
+    + '<p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>'
+    + '<p:blipFill><a:blip r:embed="' + relationship + '"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>'
+    + '<p:spPr>' + transform(left, top, size, size) + rect + '</p:spPr></p:pic>';
+  const code = '<p:sp><p:nvSpPr><p:cNvPr id="' + shapeId++ + '" name="Código de verificación"/>'
+    + '<p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr>' + transform(left - 3, top + size, size + 6, 12)
+    + rect + '<a:noFill/><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"/>'
+    + '<a:lstStyle/><a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="es-CO" sz="1000" b="1">'
+    + '<a:solidFill><a:srgbClr val="000000"/></a:solidFill><a:latin typeface="Arial"/></a:rPr><a:t>'
+    + certificate.code + '</a:t></a:r><a:endParaRPr lang="es-CO" sz="1000"/></a:p></p:txBody></p:sp>';
+  xml = xml.replace('</p:spTree>', white + picture + code + '</p:spTree>');
+  return {xml, rels};
+}
+
+function bridgeAddBolivarPptx(slide, certificate) {
+  slide.addShape('rect', {x: 639 / 72, y: 285 / 72, w: 84 / 72, h: 97 / 72,
+    line: {color: 'FFFFFF', transparency: 100}, fill: {color: 'FFFFFF'}});
+  slide.addImage({data: certificate.qrDataUrl, x: 643 / 72, y: 289 / 72, w: 76 / 72, h: 76 / 72});
+  slide.addText(certificate.code, {x: 640 / 72, y: 365 / 72, w: 82 / 72, h: 12 / 72,
+    fontFace: 'Arial', fontSize: 10, bold: true, color: '000000', align: 'center', margin: 0, breakLine: false});
+}
+
+async function bridgeAddBolivarPdf(page, document, font, certificate) {
+  const {rgb} = PDFLib;
+  const image = await document.embedPng(certificate.qrDataUrl);
+  page.drawRectangle({x: 639, y: BOLIVAR_HEIGHT - 285 - 97, width: 84, height: 97, color: rgb(1, 1, 1)});
+  page.drawImage(image, {x: 643, y: BOLIVAR_HEIGHT - 289 - 76, width: 76, height: 76});
+  const width = font.widthOfTextAtSize(certificate.code, 10);
+  page.drawText(certificate.code, {x: 681 - width / 2, y: BOLIVAR_HEIGHT - 375,
+    font, size: 10, color: rgb(0, 0, 0)});
+}
+
+document.addEventListener('certbridge:rgi', event => {
+  if (!generating) bridgeApplyRgiSuggestion(event.detail.nextRgi);
+});
+// The build injects these declarations before the original application's script.
+// Mount after parsing so all original form bindings exist when the user interacts.
+document.addEventListener('DOMContentLoaded', () => CertBridge.mount(), {once: true});

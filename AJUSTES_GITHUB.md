@@ -2,6 +2,12 @@
 
 El PR no modifica `main` ni ningún lote publicado. La integración de GitHub permite crear el PR, pero no ofrece operaciones administrativas de configuración. En esta sesión `git` no tiene una credencial de push y `gh auth status` indica que no hay sesión iniciada. El control del navegador se detuvo al no poder verificar la URL de Chrome. Por ello estos ajustes no se presentan como activados.
 
+Se incluye `scripts/activar-ajustes-github.ps1` para aplicar las protecciones con GitHub CLI: si hace falta, abre el inicio de sesión oficial para que el propietario lo complete personalmente. Después crea el ruleset de forma aditiva, habilita Secret scanning y Push protection y exige HTTPS, comprobando las respuestas de GitHub. No cambia los lotes, la fuente de Pages, los dominios ni los colaboradores. No se ejecutó contra GitHub sin una sesión administrativa.
+
+```powershell
+.\scripts\activar-ajustes-github.ps1
+```
+
 ## Proteger main
 
 En [Settings → Rules → Rulesets](https://github.com/quirogadavidsantiago2-lang/verificar/settings/rules), importar `config/main-ruleset.json` y comprobar que esté **Active**. Incluye `main`, **Restrict deletions**, **Block force pushes** y **Require status checks to pass** con `validar`, exigiendo una rama actualizada. No tiene actores de bypass. Esperar a que este PR tenga el check verde antes de importarlo.
@@ -22,7 +28,7 @@ gh api repos/quirogadavidsantiago2-lang/verificar/rulesets
 
 ## Publicación desde el generador
 
-Un token con únicamente **Contents: Read and write** no puede escribir directamente en una `main` que exige `validar`. El puente debe conciliar la publicación con esa protección antes de implementarse: publicar el lote en una rama, dar un enlace para abrir el PR y esperar a su integración/publicación, o acordar expresamente otra política. No ampliar permisos ni añadir un bypass silencioso.
+Un token con únicamente **Contents: Read and write** no puede escribir directamente en una `main` que exige `validar`. El flujo aprobado del puente publica el lote en una rama, ofrece un enlace para abrir el PR y espera a su integración y publicación antes de permitir las descargas. No se amplían permisos ni se añade un bypass. Consulta `PUENTE_GENERADOR.md`.
 
 El usuario introduce el token solamente en la aplicación, nunca en un archivo ni en el chat; la duración recomendada es de 90 días o menos y el alcance es solo este repositorio.
 
