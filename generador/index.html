@@ -23,6 +23,7 @@ input:focus-visible,button:focus-visible{outline:3px solid #1d5fd1;outline-offse
       var llave=await crypto.subtle.deriveKey({name:'PBKDF2',salt:x.slice(0,16),iterations:ITER,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
       var plano=await crypto.subtle.decrypt({name:'AES-GCM',iv:x.slice(16,28)},llave,x.slice(28));
       var html=await new Response(new Blob([plano]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+      html=html.replace(/<script data-certbridge-build="generador\/puente\.js">[\s\S]*?<\/script>/, '<script src="puente.js?v=interfaz-limpia-1"><\/script>');
       document.open(); document.write(html); document.close();
     }catch(err){
       await new Promise(function(r){setTimeout(r,1000)});

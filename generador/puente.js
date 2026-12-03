@@ -27,7 +27,7 @@
     const pollAttempts = options.pollAttempts === undefined ? 40 : options.pollAttempts;
     const states = new WeakMap();
     const apiRoot = `https://api.github.com/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}`;
-    let panel, statusNode, tokenInput, compareLink, checkButton, cancelButton, activeWait;
+    let panel, progress, statusNode, tokenInput, compareLink, checkButton, cancelButton, activeWait;
 
     function status(message, kind = 'info') {
       if (statusNode) { statusNode.textContent = message; statusNode.dataset.kind = kind; }
@@ -188,7 +188,7 @@
     }
     async function publish(batch) {
       mount();
-      if (!token()) throw new Error('Pega un fine-grained token con Contents: Read and write para continuar.');
+      if (!token()) { if (!panel.open) panel.showModal(); tokenInput.focus(); throw new Error('Conecta la publicación para guardar los registros y vuelve a generar.'); }
       const state = states.get(batch);
       if (!state || state.published || state.prepared !== stable(payload(batch))) throw new Error('El lote cambió o ya fue enviado. Prepara un lote nuevo.');
       status('Creando una rama nueva para el lote…');
@@ -293,7 +293,7 @@
           if (finished) return; finished = true; clearTimeout(timer);
           if (signal) signal.removeEventListener('abort', onAbort);
           if (activeWait && activeWait.batch === batch) activeWait = null;
-          checkButton.disabled = true; cancelButton.hidden = true;
+          checkButton.disabled = true; checkButton.hidden = true; cancelButton.hidden = true; progress.hidden = true;
           if (error) { status(error.message, 'error'); reject(error); }
           else { state.verified = true; status('Publicación confirmada en main y GitHub Pages. Ya se pueden entregar los certificados.', 'success'); resolve(batch); }
         }
@@ -309,7 +309,7 @@
           if (!finished && ++count < pollAttempts && pollMs > 0) timer = setTimeout(check, pollMs);
           else if (!finished) status(statusNode.textContent + ' Usa «Comprobar publicación» cuando hayas terminado; puedes cancelar sin descargar nada.');
         }
-        activeWait = { batch, finish }; checkButton.disabled = false; cancelButton.hidden = false;
+        activeWait = { batch, finish }; checkButton.hidden = false; checkButton.disabled = false; cancelButton.hidden = false; progress.hidden = false;
         checkButton.onclick = () => { clearTimeout(timer); count = 0; void check(); };
         cancelButton.onclick = onAbort;
         if (signal) signal.addEventListener('abort', onAbort, { once: true });
@@ -318,22 +318,31 @@
     }
     function mount() {
       if (panel) return panel;
-      panel = doc.createElement('section'); panel.id = 'certbridge-panel';
-      panel.style.cssText = 'box-sizing:border-box;max-width:1100px;margin:18px auto;padding:18px;border:1px solid #aab4c0;border-radius:12px;background:#f5f8fc;color:#14253a;font:15px/1.5 system-ui;';
-      const heading = doc.createElement('h2'); heading.textContent = 'Publicación y verificación del lote'; panel.append(heading);
+      panel = doc.createElement('dialog'); panel.id = 'certbridge-panel';
+      panel.setAttribute('aria-label','Conectar publicación');
+      panel.style.cssText = 'box-sizing:border-box;width:min(92vw,540px);padding:24px;border:1px solid #aab4c0;border-radius:12px;background:#f5f8fc;color:#14253a;font:15px/1.5 system-ui;';
+      const settings = doc.createElement('button'); settings.type='button'; settings.id='certbridge-settings'; settings.textContent='Conexión';
+      settings.style.cssText='width:auto;min-height:32px;padding:6px 12px;font-size:13px;';
+      settings.onclick=()=>{if(!panel.open)panel.showModal();tokenInput.focus();};
+      const heading = doc.createElement('h2'); heading.textContent = 'Conectar publicación'; panel.append(heading);
       const help = doc.createElement('p'); help.textContent = 'Usa un fine-grained token limitado a este repositorio, con Contents: Read and write y vencimiento máximo de 90 días. Solo se guarda en sessionStorage. Los lotes nuevos se validan en una rama y se publican automáticamente. Mantén esta pestaña abierta hasta confirmar los registros y descargar los certificados.'; panel.append(help);
       const label = doc.createElement('label'); label.textContent = 'Token de GitHub '; label.htmlFor = 'certbridge-token'; panel.append(label);
       tokenInput = doc.createElement('input'); tokenInput.id = 'certbridge-token'; tokenInput.type = 'password'; tokenInput.autocomplete = 'off'; tokenInput.spellcheck = false; tokenInput.style.cssText = 'width:min(100%,580px);padding:10px;'; tokenInput.value = token(); panel.append(tokenInput);
       const clear = doc.createElement('button'); clear.type = 'button'; clear.id = 'certbridge-clear'; clear.textContent = 'Borrar token'; clear.onclick = clearToken; panel.append(clear);
+      const close = doc.createElement('button'); close.type='button'; close.textContent='Cerrar'; close.onclick=()=>panel.close(); panel.append(close);
       tokenInput.addEventListener('change', async () => {
-        try { setToken(tokenInput.value); status('Consultando la siguiente numeración Rgi…'); const next = await suggestNextRgi(); status('Conexión comprobada. Siguiente Rgi sugerido: ' + next + '.'); }
+        try { setToken(tokenInput.value); status('Consultando la siguiente numeración Rgi…'); const next = await suggestNextRgi(); status('Conexión comprobada. Siguiente Rgi sugerido: ' + next + '.'); if(panel.open)panel.close(); }
         catch (e) { status(e.message, 'error'); }
       });
-      statusNode = doc.createElement('p'); statusNode.id = 'certbridge-status'; statusNode.setAttribute('role', 'status'); statusNode.setAttribute('aria-live', 'polite'); panel.append(statusNode);
-      compareLink = doc.createElement('a'); compareLink.id = 'certbridge-open-pr'; compareLink.textContent = 'Abrir Pull Request en GitHub'; compareLink.target = '_blank'; compareLink.rel = 'noopener noreferrer'; compareLink.hidden = true; compareLink.style.cssText = 'margin:12px;'; panel.append(compareLink);
-      checkButton = doc.createElement('button'); checkButton.id = 'certbridge-check'; checkButton.type = 'button'; checkButton.textContent = 'Comprobar publicación'; checkButton.disabled = true; panel.append(checkButton);
-      cancelButton = doc.createElement('button'); cancelButton.id = 'certbridge-cancel'; cancelButton.type = 'button'; cancelButton.textContent = 'Cancelar espera'; cancelButton.hidden = true; panel.append(cancelButton);
-      doc.body.append(panel); status('Pega el token para comprobar la numeración antes de generar.');
+      progress=doc.createElement('div');progress.id='certbridge-progress';progress.hidden=true;progress.style.cssText='max-width:820px;margin:12px auto;font:14px/1.5 system-ui;';
+      statusNode = doc.createElement('p'); statusNode.id = 'certbridge-status'; statusNode.setAttribute('role', 'status'); statusNode.setAttribute('aria-live', 'polite'); progress.append(statusNode);
+      compareLink = doc.createElement('a'); compareLink.id = 'certbridge-open-pr'; compareLink.textContent = 'Abrir Pull Request en GitHub'; compareLink.target = '_blank'; compareLink.rel = 'noopener noreferrer'; compareLink.hidden = true; compareLink.style.cssText = 'margin:12px;'; progress.append(compareLink);
+      checkButton = doc.createElement('button'); checkButton.id = 'certbridge-check'; checkButton.type = 'button'; checkButton.textContent = 'Comprobar publicación'; checkButton.disabled = true; checkButton.hidden=true; progress.append(checkButton);
+      cancelButton = doc.createElement('button'); cancelButton.id = 'certbridge-cancel'; cancelButton.type = 'button'; cancelButton.textContent = 'Cancelar espera'; cancelButton.hidden = true; progress.append(cancelButton);
+      const toolbar=doc.querySelector('.brandbar')||doc.body;toolbar.append(settings);
+      const generate=doc.getElementById('genBtn');if(generate)generate.insertAdjacentElement('afterend',statusNode);
+      const wrap=doc.querySelector('.wrap');if(wrap)wrap.insertAdjacentElement('afterend',progress);else doc.body.append(progress);
+      doc.body.append(panel); status('');
       return panel;
     }
     return Object.freeze({ CONFIG: config, mount, setToken, clearToken, suggestNextRgi, prepare, publish, waitForPublication, cancel });
