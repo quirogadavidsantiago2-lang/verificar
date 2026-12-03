@@ -3,7 +3,6 @@ name: Validar lotes (data/*.json)
 on:
   push:
   pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:

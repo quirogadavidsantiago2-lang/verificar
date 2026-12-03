@@ -1,0 +1,299 @@
+/* Puente local generador → verificador. No contiene plantillas, firmas ni credenciales. */
+(function (global) {
+  'use strict';
+  // Cambia la URL del verificador aquí; todos los QR y las consultas a Pages usan esta constante.
+  const CONFIG = Object.freeze({
+    baseURL: 'https://quirogadavidsantiago2-lang.github.io/verificar/',
+    owner: 'quirogadavidsantiago2-lang', repo: 'verificar', branch: 'main'
+  });
+  const TOKEN_KEY = 'verificar.githubToken';
+  const ID = /^[A-Z0-9]{4}$/;
+  const FIELDS = ['n', 'd', 'c', 'h', 'l', 'f', 'i'];
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+
+  function create(options = {}) {
+    const config = Object.freeze({ ...CONFIG, ...(options.config || {}) });
+    if (!/^[A-Za-z0-9_.-]+$/.test(config.owner) || !/^[A-Za-z0-9_.-]+$/.test(config.repo)) throw new Error('Repositorio no válido.');
+    if (config.branch !== 'main') throw new Error('La rama de publicación debe ser main.');
+    const base = new URL(config.baseURL);
+    if (base.protocol !== 'https:' && !(base.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(base.hostname))) throw new Error('La URL del verificador debe usar HTTPS.');
+    if (base.username || base.password || base.search || base.hash || !base.pathname.endsWith('/')) throw new Error('La URL base debe terminar en / y no llevar credenciales, consulta ni fragmento.');
+    const fetcher = options.fetch || global.fetch.bind(global);
+    const storage = options.storage || global.sessionStorage;
+    const doc = options.document || global.document;
+    const rng = options.randomBytes || ((a) => global.crypto.getRandomValues(a));
+    const now = options.now || (() => new Date());
+    const pollMs = options.pollMs === undefined ? 15000 : options.pollMs;
+    const pollAttempts = options.pollAttempts === undefined ? 8 : options.pollAttempts;
+    const states = new WeakMap();
+    const apiRoot = `https://api.github.com/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}`;
+    let panel, statusNode, tokenInput, compareLink, checkButton, cancelButton, activeWait;
+
+    function status(message, kind = 'info') {
+      if (statusNode) { statusNode.textContent = message; statusNode.dataset.kind = kind; }
+    }
+    function token() {
+      try { return storage.getItem(TOKEN_KEY) || ''; }
+      catch (_) { throw new Error('No se puede usar sessionStorage. Abre el generador en una ventana normal.'); }
+    }
+    function setToken(value) {
+      const clean = String(value || '').trim();
+      if (clean && !/^github_pat_[A-Za-z0-9_]+$/.test(clean)) throw new Error('Usa un fine-grained token de GitHub para este repositorio.');
+      try { clean ? storage.setItem(TOKEN_KEY, clean) : storage.removeItem(TOKEN_KEY); }
+      catch (_) { throw new Error('No se pudo guardar el token en sessionStorage.'); }
+      if (tokenInput) tokenInput.value = clean;
+    }
+    function cancel() { if (activeWait) activeWait.finish(new Error('Publicación pendiente cancelada. No se descargaron certificados.')); }
+    function clearToken() { cancel(); setToken(''); status('Token eliminado de esta sesión.'); }
+    function errorHTTP(code) {
+      const e = new Error(code === 401 || code === 403
+        ? `GitHub rechazó el acceso (HTTP ${code}). Comprueba el vencimiento y Contents: Read and write para este repositorio.`
+        : `GitHub no pudo completar la operación (HTTP ${code}). No se entregaron certificados.`);
+      e.status = code; return e;
+    }
+    async function api(path, { method = 'GET', body, allow404 = false } = {}) {
+      const headers = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+      const saved = token();
+      if (saved) headers.Authorization = `Bearer ${saved}`;
+      if (body !== undefined) headers['Content-Type'] = 'application/json';
+      let response;
+      try { response = await fetcher(apiRoot + path, { method, headers, redirect: 'error', cache: 'no-store', ...(body === undefined ? {} : { body: JSON.stringify(body) }) }); }
+      catch (_) { throw new Error('No se pudo conectar con GitHub. No se entregaron certificados.'); }
+      if (allow404 && response.status === 404) return null;
+      if (!response.ok) throw errorHTTP(response.status);
+      try { return await response.json(); }
+      catch (_) { throw new Error('GitHub devolvió una respuesta que no se puede leer.'); }
+    }
+    function encode(text) {
+      const bytes = new TextEncoder().encode(text); let binary = '';
+      for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+      return global.btoa(binary);
+    }
+    function decode(content) {
+      try { return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(global.atob(content.replace(/\s/g, '')), (c) => c.charCodeAt(0))); }
+      catch (_) { throw new Error('Un lote del repositorio no se puede leer como UTF-8.'); }
+    }
+    function parse(content) { try { return JSON.parse(content.replace(/^\uFEFF/, '')); } catch (_) { throw new Error('Un lote del repositorio no es JSON válido.'); } }
+    function object(x) { return x !== null && typeof x === 'object' && !Array.isArray(x); }
+    function rgiKey(value, legacy = false) {
+      const match = (legacy ? /^rgi[\s.:-]*(\d+)$/i : /^rgi\.(\d+)$/i).exec(String(value).trim());
+      if (!match) throw new Error('El registro Rgi debe tener el formato Rgi.1001.');
+      return BigInt(match[1]).toString();
+    }
+    function record(raw, legacyRgi = false) {
+      if (!object(raw)) throw new Error('Cada persona debe tener un registro válido.');
+      const clean = {};
+      for (const key of FIELDS) {
+        if (key === 'h' && (typeof raw[key] === 'number' || typeof raw[key] === 'string')) clean[key] = String(raw[key]).trim();
+        else if (typeof raw[key] === 'string') clean[key] = raw[key].trim();
+        else throw new Error('Faltan datos obligatorios del certificado.');
+        if (!clean[key]) throw new Error('Completa todos los datos obligatorios del certificado.');
+      }
+      if (!/^\*{3}\d{1,3}$/.test(clean.d)) throw new Error('El documento debe estar enmascarado: *** y solo los últimos tres dígitos.');
+      if ('r' in raw) clean.r = 'Rgi.' + rgiKey(raw.r, legacyRgi);
+      return clean;
+    }
+    function payload(batch) { return { lote: batch.lote, creado: batch.creado, registros: batch.registros }; }
+    function stable(x) {
+      if (Array.isArray(x)) return '[' + x.map(stable).join(',') + ']';
+      if (object(x)) return '{' + Object.keys(x).sort().map((k) => JSON.stringify(k) + ':' + stable(x[k])).join(',') + '}';
+      return JSON.stringify(x);
+    }
+    function randomID() {
+      let id = '';
+      for (let round = 0; id.length < 4 && round < 128; round++) {
+        const bytes = new Uint8Array(16); rng(bytes);
+        for (const byte of bytes) { if (byte < 252) id += alphabet[byte % 36]; if (id.length === 4) break; }
+      }
+      if (id.length !== 4) throw new Error('No se pudieron obtener códigos aleatorios seguros. Vuelve a intentarlo.');
+      return id;
+    }
+    function freeID(used) {
+      for (let attempt = 0; attempt < 1000; attempt++) { const id = randomID(); if (!used.has(id)) return id; }
+      throw new Error('No se pudo generar un código único. Vuelve a intentarlo.');
+    }
+    function qrPNG(url) {
+      if (typeof global.qrcode !== 'function') throw new Error('Falta la librería QR local.');
+      const qr = global.qrcode(0, 'H'); qr.addData(url, 'Byte'); qr.make();
+      const cells = qr.getModuleCount(), scale = 6, margin = 4;
+      const canvas = doc.createElement('canvas'); canvas.width = canvas.height = (cells + margin * 2) * scale;
+      const ctx = canvas.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.fillStyle = '#000';
+      for (let row = 0; row < cells; row++) for (let col = 0; col < cells; col++) if (qr.isDark(row, col)) ctx.fillRect((col + margin) * scale, (row + margin) * scale, scale, scale);
+      return canvas.toDataURL('image/png');
+    }
+    function populate(batch, records, usedLots, usedRecords) {
+      batch.lote = freeID(usedLots); batch.registros = {}; batch.codes = [];
+      const used = new Set(usedRecords);
+      for (const data of records) {
+        const registro = freeID(used); used.add(registro); batch.registros[registro] = { ...data };
+        const code = batch.lote + '-' + registro, url = new URL(base.href); url.searchParams.set('c', code);
+        batch.codes.push({ registro, code, url: url.href, qrDataUrl: qrPNG(url.href) });
+      }
+    }
+    async function snapshot() {
+      const ref = await api('/git/ref/heads/' + encodeURIComponent(config.branch));
+      if (!ref || !ref.object || !/^[a-f0-9]{40}$/i.test(ref.object.sha)) throw new Error('No se pudo identificar main.');
+      const commit = await api('/git/commits/' + ref.object.sha);
+      if (!commit.tree || !/^[a-f0-9]{40}$/i.test(commit.tree.sha)) throw new Error('No se pudo leer el árbol de main.');
+      const tree = await api('/git/trees/' + commit.tree.sha + '?recursive=1');
+      if (tree.truncated || !Array.isArray(tree.tree)) throw new Error('GitHub devolvió una lista incompleta. No se puede asegurar la unicidad de lotes y Rgi.');
+      const files = tree.tree.filter((f) => /^data\/[^/]+\.json$/.test(f.path));
+      const lots = new Map(), rgis = new Set(), recordIDs = new Set(); let max = 0n, cursor = 0;
+      await Promise.all(Array.from({ length: Math.min(4, files.length) }, async () => {
+        while (cursor < files.length) {
+          const file = files[cursor++], lote = file.path.slice(5, -5);
+          if (!ID.test(lote) || file.type !== 'blob' || file.mode === '120000') throw new Error('Hay un archivo de lote no válido en el repositorio.');
+          const blob = await api('/git/blobs/' + file.sha);
+          if (blob.encoding !== 'base64' || typeof blob.content !== 'string') throw new Error('GitHub no devolvió el lote completo.');
+          const data = parse(decode(blob.content));
+          if (!object(data) || data.lote !== lote || !object(data.registros)) throw new Error('El formato de un lote existente no es válido.');
+          for (const [id, raw] of Object.entries(data.registros)) {
+            if (!ID.test(id)) throw new Error('Un registro existente no tiene código válido.');
+            recordIDs.add(id);
+            const checked = record(raw, true);
+            if ('r' in checked) {
+              const key = rgiKey(checked.r);
+              if (rgis.has(key)) throw new Error('El repositorio contiene números Rgi repetidos. Corrígelos antes de generar.');
+              rgis.add(key); if (BigInt(key) > max) max = BigInt(key);
+            }
+          }
+          lots.set(lote, data);
+        }
+      }));
+      return { sha: ref.object.sha, lots, rgis, recordIDs, max };
+    }
+    function noDuplicateRgis(records, snap) {
+      const used = new Set(snap.rgis);
+      for (const data of records) if ('r' in data) {
+        const key = rgiKey(data.r);
+        if (used.has(key)) throw new Error('Un número Rgi ya está publicado o se repite en este lote. Revisa la numeración.');
+        used.add(key);
+      }
+    }
+    async function suggestNextRgi() {
+      const snap = await snapshot(), next = snap.max + 1n;
+      const nextRgi = next <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(next) : next.toString();
+      if (doc) doc.dispatchEvent(new global.CustomEvent('certbridge:rgi', { detail: { nextRgi } }));
+      return nextRgi;
+    }
+    async function prepare(rawRecords) {
+      if (!Array.isArray(rawRecords) || !rawRecords.length || rawRecords.length > 1679616) throw new Error('El lote debe contener personas y caber en los códigos de cuatro caracteres.');
+      status('Comprobando lotes y números Rgi en main…');
+      const records = rawRecords.map((raw) => record(raw)), snap = await snapshot(); noDuplicateRgis(records, snap);
+      if (rawRecords.length + snap.recordIDs.size > 1679616) throw new Error('No quedan códigos de registro suficientes.');
+      const batch = { creado: now().toISOString() }; populate(batch, records, new Set(snap.lots.keys()), snap.recordIDs);
+      states.set(batch, { records, prepared: stable(payload(batch)), published: false });
+      status('Lote preparado. Todavía no se han entregado certificados.'); return batch;
+    }
+    async function publish(batch) {
+      mount();
+      if (!token()) throw new Error('Pega un fine-grained token con Contents: Read and write para continuar.');
+      const state = states.get(batch);
+      if (!state || state.published || state.prepared !== stable(payload(batch))) throw new Error('El lote cambió o ya fue enviado. Prepara un lote nuevo.');
+      status('Creando una rama nueva para el lote…');
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const snap = await snapshot(); noDuplicateRgis(state.records, snap);
+        if (snap.lots.has(batch.lote) || batch.codes.some((item) => snap.recordIDs.has(item.registro)) || attempt) populate(batch, state.records, new Set(snap.lots.keys()), snap.recordIDs);
+        const branch = 'certificados/lote-' + batch.lote + '-' + randomID();
+        try { await api('/git/refs', { method: 'POST', body: { ref: 'refs/heads/' + branch, sha: snap.sha } }); }
+        catch (e) { if (e.status === 422) continue; throw e; }
+        const path = '/contents/data/' + batch.lote + '.json';
+        try {
+          await api(path, { method: 'PUT', body: { message: 'Publicar lote ' + batch.lote, content: encode(JSON.stringify(payload(batch), null, 2) + '\n'), branch } });
+        } catch (e) {
+          if (e.status === 409 || e.status === 422) {
+            const exists = await api(path + '?ref=' + encodeURIComponent(branch), { allow404: true });
+            if (exists) continue;
+          }
+          throw e;
+        }
+        const saved = await api(path + '?ref=' + encodeURIComponent(branch));
+        if (!saved || saved.encoding !== 'base64' || typeof saved.content !== 'string' || stable(parse(decode(saved.content))) !== stable(payload(batch))) throw new Error('No se pudo confirmar el lote en la rama. No se entregaron certificados.');
+        batch.branch = branch;
+        batch.compareURL = `https://github.com/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}/compare/${encodeURIComponent(config.branch)}...${encodeURIComponent(branch)}?expand=1`;
+        state.published = true; state.expected = stable(payload(batch));
+        if (compareLink) { compareLink.href = batch.compareURL; compareLink.hidden = false; }
+        status('Lote subido a una rama. Mantén esta pestaña abierta. Abre el Pull Request, revisa la Action y fusiónalo en GitHub. Después comprueba la publicación. Los certificados siguen bloqueados.');
+        return batch;
+      }
+      throw new Error('No se pudo reservar un lote y una rama nuevos. No se entregaron certificados.');
+    }
+    async function checkPublication(batch, expected, cancelled) {
+      if (stable(payload(batch)) !== expected) throw new Error('El lote cambió después de subirlo. No se entregarán certificados.');
+      const snap = await snapshot(), onMain = snap.lots.get(batch.lote);
+      if (cancelled()) return false;
+      if (!onMain) { status('Falta fusionar el Pull Request en main. Abre el enlace y comprueba de nuevo después de fusionarlo.'); return false; }
+      if (stable(onMain) !== expected) throw new Error('El código del lote aparece en main con otro contenido. Genera un lote nuevo.');
+      const url = new URL('data/' + batch.lote + '.json', base); url.searchParams.set('_verificar', String(now().getTime()));
+      let response;
+      try { response = await fetcher(url.href, { cache: 'no-store', redirect: 'error' }); }
+      catch (_) { if (!cancelled()) status('El lote está en main, pero no se pudo consultar GitHub Pages. Comprueba la conexión y vuelve a intentarlo.'); return false; }
+      if (cancelled()) return false;
+      if (!response.ok) { status('El lote está en main. GitHub Pages puede tardar 1–2 minutos; vuelve a comprobar.'); return false; }
+      let published;
+      try { published = await response.json(); }
+      catch (_) { if (!cancelled()) status('Pages todavía no devuelve el JSON del lote. Espera 1–2 minutos y comprueba de nuevo.'); return false; }
+      if (cancelled()) return false;
+      if (stable(published) !== expected) { status('Pages todavía no muestra el contenido exacto del lote. Espera 1–2 minutos y comprueba de nuevo.'); return false; }
+      return true;
+    }
+    function waitForPublication(batch, { signal } = {}) {
+      const state = states.get(batch);
+      if (!state || !state.published) return Promise.reject(new Error('Primero sube el lote a una rama.'));
+      mount(); cancel();
+      if (signal && signal.aborted) return Promise.reject(new Error('Publicación cancelada.'));
+      return new Promise((resolve, reject) => {
+        let finished = false, checking = false, count = 0, timer;
+        const onAbort = () => finish(new Error('Publicación cancelada. No se descargaron certificados.'));
+        function finish(error) {
+          if (finished) return; finished = true; clearTimeout(timer);
+          if (signal) signal.removeEventListener('abort', onAbort);
+          if (activeWait && activeWait.batch === batch) activeWait = null;
+          checkButton.disabled = true; cancelButton.hidden = true;
+          if (error) { status(error.message, 'error'); reject(error); }
+          else { state.verified = true; status('Publicación confirmada en main y GitHub Pages. Ya se pueden entregar los certificados.', 'success'); resolve(batch); }
+        }
+        async function check() {
+          if (finished || checking) return; checking = true; checkButton.disabled = true;
+          try { if (await checkPublication(batch, state.expected, () => finished)) { finish(); return; } }
+          catch (e) {
+            if (finished) return;
+            if (e.status === 401 || e.status === 403) status(e.message, 'error');
+            else if (/conectar con GitHub/.test(e.message)) status(e.message, 'error');
+            else { finish(e); return; }
+          } finally { checking = false; if (!finished) checkButton.disabled = false; }
+          if (!finished && ++count < pollAttempts && pollMs > 0) timer = setTimeout(check, pollMs);
+          else if (!finished) status(statusNode.textContent + ' Usa «Comprobar publicación» cuando hayas terminado; puedes cancelar sin descargar nada.');
+        }
+        activeWait = { batch, finish }; checkButton.disabled = false; cancelButton.hidden = false;
+        checkButton.onclick = () => { clearTimeout(timer); count = 0; void check(); };
+        cancelButton.onclick = onAbort;
+        if (signal) signal.addEventListener('abort', onAbort, { once: true });
+        void check();
+      });
+    }
+    function mount() {
+      if (panel) return panel;
+      panel = doc.createElement('section'); panel.id = 'certbridge-panel';
+      panel.style.cssText = 'box-sizing:border-box;max-width:1100px;margin:18px auto;padding:18px;border:1px solid #aab4c0;border-radius:12px;background:#f5f8fc;color:#14253a;font:15px/1.5 system-ui;';
+      const heading = doc.createElement('h2'); heading.textContent = 'Publicación y verificación del lote'; panel.append(heading);
+      const help = doc.createElement('p'); help.textContent = 'Usa un fine-grained token que venza en 90 días o menos, limitado a este repositorio, con Contents: Read and write. Se conserva solo en sessionStorage de esta pestaña. Cada lote crea una rama y debes abrir y fusionar su Pull Request; no se escribe directamente en main. Mantén esta pestaña abierta, sin recargarla, hasta descargar los certificados: se conservan solo en memoria mientras fusionas el Pull Request.'; panel.append(help);
+      const label = doc.createElement('label'); label.textContent = 'Token de GitHub '; label.htmlFor = 'certbridge-token'; panel.append(label);
+      tokenInput = doc.createElement('input'); tokenInput.id = 'certbridge-token'; tokenInput.type = 'password'; tokenInput.autocomplete = 'off'; tokenInput.spellcheck = false; tokenInput.style.cssText = 'width:min(100%,580px);padding:10px;'; tokenInput.value = token(); panel.append(tokenInput);
+      const clear = doc.createElement('button'); clear.type = 'button'; clear.id = 'certbridge-clear'; clear.textContent = 'Borrar token'; clear.onclick = clearToken; panel.append(clear);
+      tokenInput.addEventListener('change', async () => {
+        try { setToken(tokenInput.value); status('Consultando la siguiente numeración Rgi…'); const next = await suggestNextRgi(); status('Conexión comprobada. Siguiente Rgi sugerido: ' + next + '.'); }
+        catch (e) { status(e.message, 'error'); }
+      });
+      statusNode = doc.createElement('p'); statusNode.id = 'certbridge-status'; statusNode.setAttribute('role', 'status'); statusNode.setAttribute('aria-live', 'polite'); panel.append(statusNode);
+      compareLink = doc.createElement('a'); compareLink.id = 'certbridge-open-pr'; compareLink.textContent = 'Abrir Pull Request en GitHub'; compareLink.target = '_blank'; compareLink.rel = 'noopener noreferrer'; compareLink.hidden = true; compareLink.style.cssText = 'margin:12px;'; panel.append(compareLink);
+      checkButton = doc.createElement('button'); checkButton.id = 'certbridge-check'; checkButton.type = 'button'; checkButton.textContent = 'Comprobar publicación'; checkButton.disabled = true; panel.append(checkButton);
+      cancelButton = doc.createElement('button'); cancelButton.id = 'certbridge-cancel'; cancelButton.type = 'button'; cancelButton.textContent = 'Cancelar espera'; cancelButton.hidden = true; panel.append(cancelButton);
+      doc.body.append(panel); status('Pega el token para comprobar la numeración antes de generar.');
+      return panel;
+    }
+    return Object.freeze({ CONFIG: config, mount, setToken, clearToken, suggestNextRgi, prepare, publish, waitForPublication, cancel });
+  }
+  const client = create();
+  global.CertBridge = Object.freeze({ ...client, create, TOKEN_KEY });
+})(window);
