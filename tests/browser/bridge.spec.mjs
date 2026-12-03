@@ -11,6 +11,39 @@ const vendorPath = process.env.QR_VENDOR || resolve(import.meta.dirname, '../../
 const validator = process.env.VALIDATOR_PATH || resolve(import.meta.dirname, '../../scripts/validate-data.mjs');
 const dummyToken = 'github_pat_TESTONLY000000000000';
 const records = [123, 456, 789].map((n, i) => ({ n: 'PERSONA DE PRUEBA ' + (i + 1), d: '***' + n, c: 'CURSO DE PRUEBA', h: '20', l: 'Tunja', f: '2026-12-02', i: 'INSTRUCTOR DE PRUEBA', r: 'Rgi.' + (1006 + i) }));
+
+test('automático: diez registros publicados tras CI, sin PR manual y con diez QR', async ({page}) => {
+  const api=await harness(page,{automaticMerge:true},{config:{publicationMode:'automatic'}});
+  const ten=Array.from({length:10},(_,i)=>({...records[0],n:'PERSONA '+i,d:'***'+(100+i),r:'Rgi.'+(1006+i)}));
+  await page.evaluate(async people=>{
+    window.batch=await bridge.prepare(people); await bridge.publish(batch); window.delivered=false;
+    bridge.waitForPublication(batch).then(()=>window.delivered=true);
+  },ten);
+  await expect.poll(()=>api.main).toBe(true);
+  expect(await page.evaluate(()=>window.delivered)).toBe(false);
+  await expect(page.locator('#certbridge-check')).toBeEnabled(); await page.locator('#certbridge-check').click();
+  await expect.poll(()=>page.evaluate(()=>window.delivered)).toBe(true);
+  expect(Object.keys(api.batches[0].registros)).toHaveLength(10);validateBatch(api.batches[0]);
+  for(const code of await page.evaluate(()=>batch.codes)) expect(pngDataURLCode(code.qrDataUrl)).toBe(code.url);
+  expect(api.writes.filter(w=>w.method==='PATCH')).toHaveLength(1);
+  await expect(page.locator('#certbridge-open-pr')).toBeHidden();
+  expect(api.unexpected).toEqual([]);
+});
+for(const failure of ['failedCI','extraChange']) test('automático bloquea '+failure,async({page})=>{
+  const api=await harness(page,{automaticMerge:true,[failure]:true},{config:{publicationMode:'automatic'}});
+  await page.evaluate(async people=>{const batch=await bridge.prepare(people);await bridge.publish(batch);window.failed=false;bridge.waitForPublication(batch).catch(()=>window.failed=true);},records);
+  await expect.poll(()=>page.evaluate(()=>window.failed)).toBe(true);
+  expect(api.main).toBe(false);expect(api.writes.filter(w=>w.method==='PATCH')).toHaveLength(0);
+});
+for(const scenario of ['holdPages','rejectAdvance']) test('automático mantiene bloqueo '+scenario,async({page})=>{
+  const api=await harness(page,{automaticMerge:true,[scenario]:true},{config:{publicationMode:'automatic'}});
+  await page.evaluate(async people=>{const batch=await bridge.prepare(people);await bridge.publish(batch);window.delivered=false;bridge.waitForPublication(batch).then(()=>window.delivered=true,()=>{});},records);
+  await expect.poll(()=>api.writes.filter(w=>w.method==='PATCH').length).toBe(1);
+  await expect(page.locator('#certbridge-check')).toBeEnabled();await page.locator('#certbridge-check').click();
+  await expect(page.locator('#certbridge-check')).toBeEnabled();expect(await page.evaluate(()=>window.delivered)).toBe(false);
+  if(scenario==='rejectAdvance')expect(api.main).toBe(false);
+  await page.locator('#certbridge-cancel').click();
+});
 async function harness(page, options = {}, createOptions = {}) {
   // All remote requests are mocked; these tests cannot write to a real repository.
   await page.route('**/*', route => {
@@ -21,7 +54,7 @@ async function harness(page, options = {}, createOptions = {}) {
   await page.goto('http://127.0.0.1:4174/');
   await page.addScriptTag({ path: vendorPath });
   await page.addScriptTag({ path: modulePath });
-  await page.evaluate(({ token, options }) => { window.bridge = CertBridge.create({ pollMs: 0, pollAttempts: 1, ...options }); bridge.mount(); bridge.setToken(token); }, { token: dummyToken, options: createOptions });
+  await page.evaluate(({ token, options }) => { window.bridge = CertBridge.create({ pollMs: 0, pollAttempts: 1, config: {publicationMode:'manual'}, ...options }); bridge.mount(); bridge.setToken(token); }, { token: dummyToken, options: createOptions });
   return api;
 }
 function validateBatch(batch) {

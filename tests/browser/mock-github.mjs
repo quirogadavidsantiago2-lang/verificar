@@ -17,7 +17,19 @@ export async function mockGitHub(page, options = {}) {
     const method = req.method();
     state.requests.push({ method, path });
     let status = 200, json;
-    if (path === prefix && method === 'GET') json = { default_branch: 'main', permissions: { push: true } };
+    if (path.startsWith(prefix + '/git/ref/heads/certificados/') && method === 'GET') json = {object:{sha:'c'.repeat(40)}};
+    else if (path.startsWith(prefix + '/compare/') && method === 'GET') json = {status:'ahead',behind_by:0,files:options.extraChange ? [{filename:'index.html',status:'modified'}] : [{filename:'data/'+state.batches.at(-1).lote+'.json',status:'added'}]};
+    else if (path.includes('/check-runs') && method === 'GET') {
+      assert.equal(req.headers().authorization, undefined);
+      json = {check_runs:options.automaticMerge ? [{name:'validar',head_sha:'c'.repeat(40),app:{slug:'github-actions'},status:'completed',conclusion:options.failedCI?'failure':'success'}] : []};
+    }
+    else if (path === prefix+'/git/refs/heads/main' && method === 'PATCH') {
+      const body=req.postDataJSON(); assert.deepEqual(body,{sha:'c'.repeat(40),force:false});
+      state.writes.push({method,path,body});
+      if(options.rejectAdvance){status=422;json={message:'non fast forward'};}
+      else {state.main=true;state.pages=!options.holdPages;json={object:{sha:body.sha}};}
+    }
+    else if (path === prefix && method === 'GET') json = { default_branch: 'main', permissions: { push: true } };
     else if (path === prefix + '/git/ref/heads/main' && method === 'GET') json = { ref: 'refs/heads/main', object: { sha, type: 'commit' } };
     else if (path === prefix + '/branches/main' && method === 'GET') json = { name: 'main', commit: { sha } };
     else if (path === prefix + '/git/commits/' + sha && method === 'GET') json = { tree: { sha: 'b'.repeat(40) } };
