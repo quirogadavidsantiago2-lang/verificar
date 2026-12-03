@@ -134,7 +134,7 @@ test('token queda solo en sessionStorage y borrarlo cancela espera', async ({ pa
     window.batch = await bridge.prepare(people); await bridge.publish(batch); window.__failed = false;
     bridge.waitForPublication(batch).catch(() => { window.__failed = true; });
   }, records);
-  await expect(page.locator('#certbridge-check')).toBeEnabled(); await page.locator('#certbridge-clear').click();
+  await expect(page.locator('#certbridge-check')).toBeEnabled(); await page.locator('#certbridge-settings').click(); await page.locator('#certbridge-clear').click();
   await expect.poll(() => page.evaluate(() => window.__failed)).toBe(true);
   expect(await page.evaluate(() => sessionStorage.getItem(CertBridge.TOKEN_KEY))).toBeNull();
   expect(api.writes.some(write => JSON.stringify(write.body).includes(dummyToken))).toBe(false);

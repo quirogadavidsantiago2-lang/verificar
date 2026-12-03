@@ -37,6 +37,7 @@ async function setup(page, { template = 'normal', format = 'pptx', includeBavari
     ? route.fulfill({ contentType: 'text/html; charset=utf-8', body: html }) : route.abort('blockedbyclient'));
   const api = await mockGitHub(page, options);
   await page.goto('http://127.0.0.1:4174/generador-local'); await page.waitForFunction(() => typeof CertBridge === 'object' && typeof setTemplate === 'function');
+  await page.locator('#certbridge-settings').click();
   await page.locator('#certbridge-token').fill(dummyToken); await page.locator('#certbridge-token').press('Tab');
   await expect(page.locator('#certbridge-status')).toContainText('Siguiente Rgi sugerido: 1006');
   await page.evaluate(({ template, format, people, includeBavariaRgi }) => {
