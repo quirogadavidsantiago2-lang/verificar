@@ -76,7 +76,7 @@ replace('    }\n    return deck.write({outputType: \'arraybuffer\'});',
   '      bridgeAddBolivarPptx(slide, bridgeCodes[bridgeIndex]);\n    }\n    return deck.write({outputType: \'arraybuffer\'});');
 replace('  }\n  return result.save();', '    await bridgeAddBolivarPdf(page, result, regular, bridgeCodes[bridgeIndex]);\n  }\n  return result.save();');
 
-const assets = ['vendor/qrcode-generator.js', 'generador/puente.js', 'generador/integracion.js'];
+const assets = ['vendor/qrcode-generator.js', 'generador/puente.js', 'generador/integracion.js', 'generador/diseno.js'];
 const blocks = [];
 const qrLicense = await readFile(join(root, 'vendor/LICENSE-qrcode-generator.txt'), 'utf8');
 for (const asset of assets) {
@@ -85,6 +85,8 @@ for (const asset of assets) {
   blocks.push('<script data-certbridge-build="' + asset + '">\n' + text.replace(/<\/script/gi, '<\\/script') + '\n</script>');
 }
 replace('<script>\nconst NORMAL_TEMPLATE_B64 = ', blocks.join('\n') + '\n<script>\nconst NORMAL_TEMPLATE_B64 = ');
+const theme = await readFile(join(root,'assets/portal.css'),'utf8');
+replace('\n</head>\n', '\n<style data-eyf-theme>\n'+theme+'\n</style>\n</head>\n');
 await mkdir(dirname(resolve(output)), {recursive: true});
 await writeFile(output, source, {encoding: 'utf8', flag: 'wx'});
 console.log('Generador local creado. No contiene credenciales y no se publicó. Mantén este HTML privado y cífralo antes de subirlo.');

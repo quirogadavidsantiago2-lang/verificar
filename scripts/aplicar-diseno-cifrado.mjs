@@ -1,0 +1,18 @@
+import {readFileSync,writeFileSync} from 'node:fs';
+const [input,output]=process.argv.slice(2);
+if(!input||!output)throw Error('Uso: node scripts/aplicar-diseno-cifrado.mjs ENTRADA SALIDA');
+let html=readFileSync(input,'utf8');
+const before=html;
+const marker='      document.open(); document.write(html); document.close();';
+if(!html.includes(marker)||html.includes('data-eyf-deploy'))throw Error('Página cifrada incompatible o diseño ya aplicado.');
+html=html.replaceAll('puente.js?v=interfaz-limpia-1','puente.js?v=eyf-profesional-1');
+const inject=String.raw`      html=html.replace('\n</head>\n', '<link rel="stylesheet" data-eyf-theme href="../assets/portal.css?v=eyf-profesional-1">\n</head>\n').replace('\n</body>\n</html>', '<script data-eyf-deploy src="diseno.js?v=eyf-profesional-1"><\/script>\n</body>\n</html>');`;
+html=html.replace(marker,inject+'\n'+marker);
+html=html.replace('</style></head>','</style><link rel="stylesheet" href="../assets/portal.css?v=eyf-profesional-1"></head>');
+html=html.replace('<body><main>','<body class="eyf-lock"><div class="eyf-lock-shell"><aside class="eyf-lock-story"><a class="eyf-brand" href="../"><img src="../assets/logo-eyf.png" alt="Logo E&amp;F" width="60" height="60"><span><strong>E&amp;F</strong><small>Grupo Empresarial</small></span></a><p class="eyf-kicker">Centro de certificación</p><h2>El respaldo de cada aprendizaje.</h2><p>Tu espacio para crear certificados con identidad institucional y verificación en línea.</p><img class="eyf-lock-art" src="../assets/bombero.svg" alt="Ilustración de un bombero" width="600" height="540"></aside><main>');
+html=html.replace('Acceso restringido</h1>','Bienvenido de nuevo</h1>').replace('Generador de certificados de E&amp;F Grupo Empresarial. Escribe la clave para continuar.','Ingresa tu clave para abrir el generador de certificados.');
+html=html.replace('</form></main>','</form><a class="eyf-lock-back" href="../">Verificar un certificado ↗</a></main></div>');
+const payload=s=>/<script id="d" type="text\/plain">([A-Za-z0-9+/=]+)<\/script>/.exec(s)?.[1];
+if(!payload(before)||payload(before)!==payload(html))throw Error('La carga cifrada cambió.');
+writeFileSync(output,html,{flag:'wx',encoding:'utf8'});
+console.log('Diseño actualizado sin cambiar la carga cifrada ni la clave.');
