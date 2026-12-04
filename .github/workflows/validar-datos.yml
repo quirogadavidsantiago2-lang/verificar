@@ -24,6 +24,8 @@ jobs:
           node-version: 24
       - name: Validar formato de data/*.json
         run: node scripts/validate-data.mjs data
+      - name: Validar biblioteca cifrada
+        run: node scripts/validate-library.mjs biblioteca
       - name: Los lotes publicados no se editan ni se borran
         if: ${{ vars.PERMITIR_EDITAR_LOTES != '1' }}
         run: |

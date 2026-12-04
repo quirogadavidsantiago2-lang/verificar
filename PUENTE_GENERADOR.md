@@ -8,12 +8,14 @@ El generador original contiene plantillas y firmas privadas. Este repositorio so
 2. El generador consulta todos los lotes de `main`, sugiere `max(Rgi)+1` y comprueba documentos enmascarados y Rgi únicos. También conserva la advertencia local de números ya usados.
 3. Prepara un lote y códigos de cuatro caracteres. Cada certificado lleva el QR y el código `LOTE-REG`, con la ubicación aprobada para su plantilla. El documento impreso y el JSON solo muestran `***` y los últimos tres dígitos.
 4. Crea una rama `certificados/lote-…` y un archivo nuevo `data/LOTE.json`, sin sobrescribir archivos. Si colisiona un código, lo cambia antes de renderizar los certificados.
-5. Espera la Action `validar` sobre la revisión exacta de esa rama. Comprueba que su único cambio sea el lote nuevo y que su contenido coincida con lo generado. Si otro lote se publica primero, actualiza la rama y repite la validación.
+5. Guarda el archivo y su ficha de búsqueda cifrados en esa misma rama. Espera la Action `validar` sobre la revisión exacta. Comprueba que los únicos cambios sean el lote y sus dos archivos cifrados nuevos y que su contenido coincida con lo generado. Si otro lote se publica primero, actualiza la rama y repite la validación.
 6. Publica automáticamente esa revisión mediante un avance de main sin force. Si main cambia durante la operación, GitHub la rechaza y se vuelve a comprobar; no se evita ninguna protección. Esta excepción solo permite lotes nuevos y fue autorizada expresamente por el propietario. El código de la aplicación sigue pasando por PR.
-7. Comprueba el JSON exacto en main y Pages antes de permitir las descargas. Pages suele tardar 1–2 minutos y puede tardar más. No se necesita abrir GitHub para cada emisión. Mantén la pestaña abierta; hay comprobaciones automáticas y un botón de reintento.
+7. Comprueba el JSON exacto en main y Pages y la copia cifrada exacta en main antes de permitir las descargas. Pages suele tardar 1–2 minutos y puede tardar más. No se necesita abrir GitHub para cada emisión. Mantén la pestaña abierta; hay comprobaciones automáticas y un botón de reintento. La Biblioteca permite recuperar emisiones cuyo archivo alcanzó la nube.
 8. Cancelar, una Action fallida, un cambio ajeno al lote o Pages pendiente mantienen las descargas bloqueadas. Cancelar no deshace una publicación ya completada ni borra la rama.
 
 El PDF de E&F continúa usando el `.exe` local mediante su ruta `/exportar-pdf`. No se añadió un servidor. Bolívar conserva su PDF con pdf-lib y PPTX con PptxGenJS. Para Bolívar ahora se pide el nombre del instructor o responsable para completar el campo obligatorio `i`; no se inventa un instructor.
+
+La numeración es automática por defecto: consulta el máximo publicado y conserva el siguiente número local. Para búsqueda, recuperación, contraseña y límites de archivo consulta [BIBLIOTECA.md](BIBLIOTECA.md).
 
 ## Actualizar la copia privada
 

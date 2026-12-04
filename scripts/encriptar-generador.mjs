@@ -39,7 +39,7 @@ h1{margin:0 0 8px;font-size:1.25rem;color:#0b2a4a}p{margin:0 0 16px;color:#55637
 input,button{width:100%;min-height:48px;border-radius:8px;font:inherit}input{padding:0 12px;border:2px solid #7b8798;background:#fff;color:#121c29}
 button{margin-top:12px;border:0;background:#d71920;color:#fff;font-weight:600;cursor:pointer}button:disabled{background:#e3e7ed;color:#4d5a6b;cursor:default}
 input:focus-visible,button:focus-visible{outline:3px solid #1d5fd1;outline-offset:2px}#e{color:#b42318;font-weight:600;margin:12px 0 0;min-height:1.5em}
-@media(prefers-color-scheme:dark){body{background:#0b1119;color:#e9eef5}main{background:#121b27;border-color:#263446;border-top-color:#d71920}h1{color:#cfe0f5}p{color:#9fb0c3}input{background:#121b27;color:#e9eef5;border-color:#9fb0c3}#e{color:#ff9b92}}</style></head>
+@media(prefers-color-scheme:dark){body{background:#0b1119;color:#e9eef5}main{background:#121b27;border-color:#263446;border-top-color:#d71920}h1{color:#cfe0f5}p{color:#9fb0c3}input{background:#121b27;color:#e9eef5;border-color:#9fb0c3}#e{color:#ff9b92}}</style><script data-eyf-vault-bootstrap src="cripto-biblioteca.js?v=biblioteca-1"></script><script src="actualizar-biblioteca.js?v=biblioteca-1"></script></head>
 <body><main><h1>Acceso restringido</h1><p>Generador de certificados de E&amp;F Grupo Empresarial. Escribe la clave para continuar.</p>
 <form id="f"><label for="k">Clave</label><input id="k" type="password" autocomplete="current-password" required><button id="b" type="submit">Entrar</button><p id="e" role="alert"></p></form></main>
 <script id="d" type="text/plain">${carga}</script>
@@ -54,6 +54,9 @@ input:focus-visible,button:focus-visible{outline:3px solid #1d5fd1;outline-offse
       var llave=await crypto.subtle.deriveKey({name:'PBKDF2',salt:x.slice(0,16),iterations:ITER,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
       var plano=await crypto.subtle.decrypt({name:'AES-GCM',iv:x.slice(16,28)},llave,x.slice(28));
       var html=await new Response(new Blob([plano]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+      await EyfCrypto.install(base,x.slice(0,16));
+      k.value='';
+      html=EyfUpgrade.transform(html);
       document.open(); document.write(html); document.close();
     }catch(err){
       await new Promise(function(r){setTimeout(r,1000)});

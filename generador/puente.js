@@ -31,6 +31,7 @@
 
     function status(message, kind = 'info') {
       if (statusNode) { statusNode.textContent = message; statusNode.dataset.kind = kind; }
+      if(doc)doc.dispatchEvent(new global.CustomEvent('certbridge:status',{detail:{message,kind}}));
     }
     function token() {
       try { return storage.getItem(TOKEN_KEY) || ''; }
@@ -44,6 +45,7 @@
       if (tokenInput) tokenInput.value = clean;
     }
     function cancel() { if (activeWait) activeWait.finish(new Error('Publicación pendiente cancelada. No se descargaron certificados.')); }
+    function checkPublicationNow(){if(checkButton&&!checkButton.disabled)checkButton.click();}
     function clearToken() { cancel(); setToken(''); status('Token eliminado de esta sesión.'); }
     function errorHTTP(code) {
       const e = new Error(code === 401 || code === 403
@@ -136,14 +138,19 @@
         batch.codes.push({ registro, code, url: url.href, qrDataUrl: qrPNG(url.href) });
       }
     }
-    async function snapshot() {
-      const ref = await api('/git/ref/heads/' + encodeURIComponent(config.branch));
+    async function repositoryTree(branch=config.branch) {
+      if(branch!==config.branch&&!/^certificados\/lote-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(branch))throw new Error('Rama de biblioteca no válida.');
+      const ref = await api('/git/ref/heads/' + encodeURIComponent(branch));
       if (!ref || !ref.object || !/^[a-f0-9]{40}$/i.test(ref.object.sha)) throw new Error('No se pudo identificar main.');
       const commit = await api('/git/commits/' + ref.object.sha);
       if (!commit.tree || !/^[a-f0-9]{40}$/i.test(commit.tree.sha)) throw new Error('No se pudo leer el árbol de main.');
       const tree = await api('/git/trees/' + commit.tree.sha + '?recursive=1');
       if (tree.truncated || !Array.isArray(tree.tree)) throw new Error('GitHub devolvió una lista incompleta. No se puede asegurar la unicidad de lotes y Rgi.');
-      const files = tree.tree.filter((f) => /^data\/[^/]+\.json$/.test(f.path));
+      return {sha:ref.object.sha,treeSha:commit.tree.sha,files:tree.tree};
+    }
+    async function snapshot() {
+      const tree=await repositoryTree();
+      const files = tree.files.filter((f) => /^data\/[^/]+\.json$/.test(f.path));
       const lots = new Map(), rgis = new Set(), recordIDs = new Set(); let max = 0n, cursor = 0;
       await Promise.all(Array.from({ length: Math.min(4, files.length) }, async () => {
         while (cursor < files.length) {
@@ -166,7 +173,79 @@
           lots.set(lote, data);
         }
       }));
-      return { sha: ref.object.sha, lots, rgis, recordIDs, max };
+      return { sha: tree.sha, lots, rgis, recordIDs, max };
+    }
+    const archivePaths=lote=>({metadataPath:'biblioteca/entradas/'+lote+'.eyf',filePath:'biblioteca/archivos/'+lote+'.eyf'});
+    function envelope(value,limit=12*1024*1024){
+      if(!object(value)||value.v!==1||value.alg!=='AES-GCM'||Object.keys(value).some(k=>!['v','alg','salt','iv','data'].includes(k)))throw new Error('Archivo cifrado no válido.');
+      const valid=(s,n)=>typeof s==='string'&&/^[A-Za-z0-9+/]+={0,2}$/.test(s)&&s.length%4===0&&global.atob(s).length===n;
+      if(!valid(value.salt,16)||!valid(value.iv,12)||typeof value.data!=='string'||!value.data||value.data.length%4||!/^[A-Za-z0-9+/]+={0,2}$/.test(value.data)||global.atob(value.data).length<16)throw new Error('El cifrado de la biblioteca está incompleto.');
+      const text=JSON.stringify(value);if(text.length>limit)throw new Error('Archivo demasiado grande para esta biblioteca. Divide la emisión en lotes más pequeños.');return text;
+    }
+    async function readLibraryBlob(sha){
+      if(!/^[a-f0-9]{40}$/i.test(sha||''))throw new Error('Referencia de archivo no válida.');
+      const blob=await api('/git/blobs/'+sha);
+      if(blob.encoding!=='base64'||typeof blob.content!=='string')throw new Error('No se pudo descargar el archivo completo.');
+      const value=parse(decode(blob.content));envelope(value);return value;
+    }
+    async function readLibraryFile(path,branch=config.branch){
+      if(!/^biblioteca\/(entradas|archivos)\/[A-Z0-9]{4}\.eyf$/.test(path))throw new Error('Ruta de biblioteca no válida.');
+      const tree=await repositoryTree(branch),file=tree.files.find(f=>f.path===path);
+      if(!file||file.type!=='blob'||file.mode==='120000')throw new Error('No se encontró el archivo cifrado.');
+      return readLibraryBlob(file.sha);
+    }
+    async function listLibrary(){
+      const tree=await repositoryTree();return tree.files.filter(f=>/^biblioteca\/entradas\/[A-Z0-9]{4}\.eyf$/.test(f.path)&&f.type==='blob'&&f.mode!=='120000').map(f=>({path:f.path,sha:f.sha,size:f.size||0}));
+    }
+    async function listPendingLibrary(){
+      const main=await repositoryTree(),published=new Set(main.files.filter(f=>/^data\/[A-Z0-9]{4}\.json$/.test(f.path)).map(f=>f.path.slice(5,9))),branches=[];
+      for(let page=1;page<=10;page++){
+        const list=await api('/branches?per_page=100&page='+page);if(!Array.isArray(list))throw new Error('No se pudieron consultar las emisiones pendientes.');
+        branches.push(...list.filter(b=>/^certificados\/lote-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(b.name)&&!published.has(b.name.split('-')[1])));
+        if(list.length<100)break;if(page===10)throw new Error('Hay demasiadas ramas para completar la búsqueda de pendientes.');
+      }
+      const results=[];let cursor=0;
+      await Promise.all(Array.from({length:Math.min(3,branches.length)},async()=>{while(cursor<branches.length){const branch=branches[cursor++].name,tree=await repositoryTree(branch);for(const f of tree.files)if(/^biblioteca\/entradas\/[A-Z0-9]{4}\.eyf$/.test(f.path)&&!published.has(f.path.slice(-8,-4))&&branch.startsWith('certificados/lote-'+f.path.slice(-8,-4)+'-'))results.push({path:f.path,sha:f.sha,branch});}}));return results;
+    }
+    async function stageArchive(batch,metadataEnvelope,artifactEnvelope){
+      const state=states.get(batch);if(!state||!state.published||stable(payload(batch))!==state.expected)throw new Error('Prepara y envía el lote antes de guardar sus archivos.');
+      const metadataText=envelope(metadataEnvelope,512*1024),artifactText=envelope(artifactEnvelope);
+      const paths=archivePaths(batch.lote),tree=await repositoryTree(batch.branch);
+      const staged=tree.files.filter(f=>f.path===paths.metadataPath||f.path===paths.filePath);
+      if(staged.length){
+        if(staged.length!==2||staged.some(f=>f.type!=='blob'||f.mode!=='100644'))throw new Error('La copia en línea está incompleta. No se sobrescribirá ningún archivo.');
+        const [m,a]=await Promise.all([readLibraryBlob(staged.find(f=>f.path===paths.metadataPath).sha),readLibraryBlob(staged.find(f=>f.path===paths.filePath).sha)]);
+        if(stable(m)!==stable(metadataEnvelope)||stable(a)!==stable(artifactEnvelope))throw new Error('Ya existe una copia diferente del lote. No se sobrescribirá.');
+        state.archivePaths=paths;state.archiveShas=Object.fromEntries(staged.map(f=>[f.path,f.sha]));return {...paths,fileSha:state.archiveShas[paths.filePath]};
+      }
+      const occupied=tree.files.filter(f=>f.path.startsWith('biblioteca/')).reduce((sum,f)=>sum+(f.size||0),0);
+      if(occupied+metadataText.length+artifactText.length>450*1024*1024)throw new Error('La biblioteca alcanzó su capacidad de almacenamiento. Exporta una copia y amplía el almacenamiento.');
+      status('Guardando una copia cifrada del archivo y su ficha de búsqueda…');
+      const blobs=await Promise.all([api('/git/blobs',{method:'POST',body:{content:metadataText,encoding:'utf-8'}}),api('/git/blobs',{method:'POST',body:{content:artifactText,encoding:'utf-8'}})]);
+      if(blobs.some(b=>!/^[a-f0-9]{40}$/i.test(b.sha||'')))throw new Error('GitHub no confirmó la copia cifrada.');
+      const newTree=await api('/git/trees',{method:'POST',body:{base_tree:tree.treeSha,tree:[{path:paths.metadataPath,mode:'100644',type:'blob',sha:blobs[0].sha},{path:paths.filePath,mode:'100644',type:'blob',sha:blobs[1].sha}]}});
+      const commit=await api('/git/commits',{method:'POST',body:{message:'Guardar biblioteca cifrada del lote '+batch.lote,tree:newTree.sha,parents:[tree.sha]}});
+      await api('/git/refs/heads/'+encodeURIComponent(batch.branch),{method:'PATCH',body:{sha:commit.sha,force:false}});
+      const confirmed=await repositoryTree(batch.branch);
+      const expected={[paths.metadataPath]:blobs[0].sha,[paths.filePath]:blobs[1].sha};
+      if(Object.entries(expected).some(([path,sha])=>!confirmed.files.some(f=>f.path===path&&f.sha===sha&&f.type==='blob'&&f.mode!=='120000')))throw new Error('No se pudo confirmar la copia cifrada en línea.');
+      state.archivePaths=paths;state.archiveShas=expected;
+      return {...paths,fileSha:blobs[1].sha};
+    }
+    async function resumeArchived(meta,branch=null,draft=null,{signal}={}){
+      const checkAbort=()=>{if(signal&&signal.aborted)throw new Error('Recuperación cancelada.');};checkAbort();
+      const data=meta&&(meta.batch||meta.records);if(!object(data)||!ID.test(data.lote||'')||!object(data.registros)||data.lote!==meta.lote||typeof data.creado!=='string')throw new Error('La ficha no contiene un lote recuperable.');
+      const records=Object.entries(data.registros).map(([id,r])=>{if(!ID.test(id))throw new Error('Código inválido en el lote recuperado.');return record(r);});
+      if(!records.length)throw new Error('El lote recuperado está vacío.');
+      const batch={lote:data.lote,creado:data.creado,registros:data.registros,branch:branch||config.branch,codes:Object.keys(data.registros).map(registro=>{const code=data.lote+'-'+registro,url=new URL(base.href);url.searchParams.set('c',code);return {registro,code,url:url.href,qrDataUrl:qrPNG(url.href)};})};
+      const actual=await api('/contents/data/'+batch.lote+'.json?ref='+encodeURIComponent(batch.branch));
+      if(actual.encoding!=='base64'||stable(parse(decode(actual.content)))!==stable(payload(batch)))throw new Error('El lote de la ficha no coincide con el publicado.');
+      checkAbort();const state={records,published:true,expected:stable(payload(batch))};states.set(batch,state);
+      const paths=archivePaths(batch.lote),tree=await repositoryTree(batch.branch),files=tree.files.filter(f=>f.path===paths.metadataPath||f.path===paths.filePath);
+      checkAbort();if(files.length===2&&files.every(f=>f.type==='blob'&&f.mode==='100644')){state.archivePaths=paths;state.archiveShas=Object.fromEntries(files.map(f=>[f.path,f.sha]));}
+      else if(draft&&branch)await stageArchive(batch,draft.metadataEnvelope,draft.artifactEnvelope);
+      else throw new Error('Falta la copia cifrada del certificado.');
+      checkAbort();await waitForPublication(batch,{signal});return batch;
     }
     function noDuplicateRgis(records, snap) {
       const used = new Set(snap.rgis);
@@ -237,9 +316,11 @@
         await api('/merges', {method: 'POST', body: {base: batch.branch, head: snap.sha}});
         status('Otro lote se publicó primero. Actualizando esta rama y repitiendo la validación…'); return;
       }
-      if (comparison.status !== 'ahead' || !Array.isArray(comparison.files) || comparison.files.length !== 1 ||
-          comparison.files[0].filename !== 'data/' + batch.lote + '.json' || comparison.files[0].status !== 'added')
+      const allowed=new Set(['data/'+batch.lote+'.json',...Object.values(state.archivePaths||{})]);
+      if (comparison.status !== 'ahead' || !Array.isArray(comparison.files) || comparison.files.length !== allowed.size ||
+          comparison.files.some(f=>!allowed.has(f.filename)||f.status!=='added'))
         throw new Error('La rama contiene cambios ajenos al lote. No se publicará automáticamente.');
+      if(state.archivePaths){const tree=await repositoryTree(batch.branch);if(tree.sha!==head||Object.entries(state.archiveShas).some(([path,sha])=>!tree.files.some(f=>f.path===path&&f.sha===sha&&f.type==='blob'&&f.mode==='100644')))throw new Error('La copia cifrada cambió en la rama.');}
       const saved = await api('/contents/data/' + batch.lote + '.json?ref=' + head);
       if (saved.encoding !== 'base64' || stable(parse(decode(saved.content))) !== state.expected)
         throw new Error('El lote cambió en la rama. Se ha bloqueado su publicación.');
@@ -273,6 +354,12 @@
         return false;
       }
       if (stable(onMain) !== expected) throw new Error('El código del lote aparece en main con otro contenido. Genera un lote nuevo.');
+      const state=states.get(batch);
+      if(state.archivePaths){
+        const mainTree=await repositoryTree();if(cancelled())return false;
+        if(Object.entries(state.archiveShas).some(([path,sha])=>!mainTree.files.some(f=>f.path===path&&f.sha===sha&&f.type==='blob'&&f.mode==='100644')))
+          throw new Error('El lote está en main pero falta su copia cifrada exacta. No se entregaron certificados.');
+      }
       const url = new URL('data/' + batch.lote + '.json', base); url.searchParams.set('_verificar', String(now().getTime()));
       let response;
       try { response = await fetcher(url.href, { cache: 'no-store', redirect: 'error' }); }
@@ -350,7 +437,7 @@
       doc.body.append(panel); status('');
       return panel;
     }
-    return Object.freeze({ CONFIG: config, mount, setToken, clearToken, suggestNextRgi, prepare, publish, waitForPublication, cancel });
+    return Object.freeze({ CONFIG: config, mount, setToken, clearToken, suggestNextRgi, prepare, publish, waitForPublication, checkPublicationNow, cancel,stageArchive,listLibrary,listPendingLibrary,readLibraryBlob,readLibraryFile,resumeArchived });
   }
   const client = create();
   global.CertBridge = Object.freeze({ ...client, create, TOKEN_KEY });

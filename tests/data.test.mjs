@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 
 const validator = resolve(import.meta.dirname, '../scripts/validate-data.mjs');
 const guard = resolve(import.meta.dirname, '../scripts/lotes-inmutables.sh');
+const libraryValidator = resolve(import.meta.dirname, '../scripts/validate-library.mjs');
 const row = { n: 'Persona de prueba', d: '***123', c: 'Curso', h: '40', l: 'Bogotá', f: '2026-12-02', i: 'Instructor', r: 'Rgi.900001' };
 const lot = (id, record = row) => ({ lote: id, creado: '2026-12-02T12:00:00Z', registros: { A123: record } });
 function fixture(t) {
@@ -16,6 +17,17 @@ function fixture(t) {
 }
 function validate(dir) { return spawnSync(process.execPath, [validator, dir], { encoding: 'utf8' }); }
 function put(dir, id, record = row) { writeFileSync(join(dir, id + '.json'), JSON.stringify(lot(id, record))); }
+
+test('biblioteca: exige un par cifrado íntegro y rechaza metadatos abiertos',t=>{
+  const dir=fixture(t);mkdirSync(join(dir,'entradas'));mkdirSync(join(dir,'archivos'));
+  const file=join(dir,'entradas','TEST.eyf'),artifact=join(dir,'archivos','TEST.eyf');
+  const envelope={v:1,alg:'AES-GCM',salt:Buffer.alloc(16).toString('base64'),iv:Buffer.alloc(12).toString('base64'),data:Buffer.alloc(32).toString('base64')};
+  const check=()=>spawnSync(process.execPath,[libraryValidator,dir],{encoding:'utf8'});
+  writeFileSync(file,JSON.stringify(envelope));assert.equal(check().status,1);
+  writeFileSync(artifact,JSON.stringify(envelope));assert.equal(check().status,0);
+  writeFileSync(file,JSON.stringify({...envelope,nombre:'NO PUBLICAR'}));assert.equal(check().status,1);
+  writeFileSync(file,JSON.stringify({...envelope,iv:'incorrecto'}));assert.equal(check().status,1);
+});
 
 test('valida tres personas sintéticas sin escribir en data real', t => {
   const dir = fixture(t); const value = lot('TEST');
