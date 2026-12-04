@@ -120,6 +120,11 @@
       const canvas = doc.createElement('canvas'); canvas.width = canvas.height = (cells + margin * 2) * scale;
       const ctx = canvas.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.fillStyle = '#000';
       for (let row = 0; row < cells; row++) for (let col = 0; col < cells; col++) if (qr.isDark(row, col)) ctx.fillRect((col + margin) * scale, (row + margin) * scale, scale, scale);
+      // Identidad central contenida; mantiene los localizadores y el margen QR completos.
+      const side=Math.round(cells*scale*.17), x=(canvas.width-side)/2, y=(canvas.height-side)/2;
+      ctx.fillStyle='#fff';ctx.fillRect(x-3,y-3,side+6,side+6);
+      ctx.fillStyle='#102e42';ctx.font='bold '+Math.round(side*.42)+'px Arial';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillText('E&F',canvas.width/2,canvas.height/2+1,side-4);
       return canvas.toDataURL('image/png');
     }
     function populate(batch, records, usedLots, usedRecords) {

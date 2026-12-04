@@ -33,8 +33,15 @@ async function setup(page, { template = 'normal', format = 'pptx', includeBavari
   page.on('console', message => logs.push(message.text())); page.on('pageerror', error => errors.push(error.message)); page.on('download', () => downloads++);
   page.on('dialog', dialog => dialog.accept());
   // Every external request is blocked except explicit synthetic GitHub/Pages routes.
-  await page.route('**/*', route => route.request().url().startsWith('http://127.0.0.1:4174/')
-    ? route.fulfill({ contentType: 'text/html; charset=utf-8', body: html }) : route.abort('blockedbyclient'));
+  await page.route('**/*', route => {
+    const url=new URL(route.request().url());
+    if(url.origin!=='http://127.0.0.1:4174')return route.abort('blockedbyclient');
+    const root=resolve(import.meta.dirname,'../..');
+    if(url.pathname.endsWith('/puente.js'))return route.fulfill({contentType:'text/javascript',body:readFileSync(join(root,'generador/puente.js'))});
+    if(url.pathname.endsWith('/diseno.js'))return route.fulfill({contentType:'text/javascript',body:readFileSync(join(root,'generador/diseno.js'))});
+    if(/^\/assets\/[A-Za-z0-9_./-]+$/.test(url.pathname)&&!url.pathname.includes('..'))return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.svg')?'image/svg+xml':'application/octet-stream',body:readFileSync(join(root,url.pathname.slice(1)))});
+    return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
+  });
   const api = await mockGitHub(page, options);
   await page.goto('http://127.0.0.1:4174/generador-local'); await page.waitForFunction(() => typeof CertBridge === 'object' && typeof setTemplate === 'function');
   await page.locator('#certbridge-settings').click();

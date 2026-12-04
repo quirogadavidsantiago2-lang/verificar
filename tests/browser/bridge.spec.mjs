@@ -12,6 +12,14 @@ const validator = process.env.VALIDATOR_PATH || resolve(import.meta.dirname, '..
 const dummyToken = 'github_pat_TESTONLY000000000000';
 const records = [123, 456, 789].map((n, i) => ({ n: 'PERSONA DE PRUEBA ' + (i + 1), d: '***' + n, c: 'CURSO DE PRUEBA', h: '20', l: 'Tunja', f: '2026-12-02', i: 'INSTRUCTOR DE PRUEBA', r: 'Rgi.' + (1006 + i) }));
 
+test('QR con E&F: cuarenta códigos distintos se decodifican correctamente',async({page})=>{
+  await harness(page);
+  const people=Array.from({length:40},(_,i)=>({...records[0],r:'Rgi.'+(1006+i)}));
+  const codes=await page.evaluate(async people=>(await bridge.prepare(people)).codes,people);
+  expect(codes).toHaveLength(40);
+  for(const item of codes)expect(pngDataURLCode(item.qrDataUrl)).toBe(item.url);
+});
+
 test('automático: diez registros publicados tras CI, sin PR manual y con diez QR', async ({page}) => {
   const api=await harness(page,{automaticMerge:true},{config:{publicationMode:'automatic'}});
   const ten=Array.from({length:10},(_,i)=>({...records[0],n:'PERSONA '+i,d:'***'+(100+i),r:'Rgi.'+(1006+i)}));
