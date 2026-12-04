@@ -11,48 +11,53 @@ function bridgeMaskDocument(value) {
 function bridgeApplyRgiSuggestion(next) {
   const number = Number(next);
   if (!Number.isSafeInteger(number) || number < 1) return;
-  for (const input of [regInicioInput, regInicioBavariaInput]) {
-    const present = Number(input.value);
-    if (!Number.isSafeInteger(present) || present < number) input.value = String(number);
-  }
+  if(window.EyfExperience && EyfExperience.manual()) return;
+  const localNext = Math.max(leerRgi('ef'), leerRgi('bav'), 1);
+  for (const input of [regInicioInput, regInicioBavariaInput]) input.value = String(Math.max(number, localNext));
   updateLivePreview();
 }
 
 async function bridgeBeginEmission(participants) {
-  if (!window.CertBridge) throw new Error('No se pudo cargar el puente de publicación.');
+  if (!window.CertBridge || !window.EyfLibrary || !window.EyfVaultCrypto || !window.EyfExperience)
+    throw new Error('Abre el generador protegido con tu clave para usar la biblioteca en línea.');
   const template = currentTemplate;
   const usesRgi = template !== 'bolivar' && (template !== 'bavaria' || incluirRegBavaria.checked);
   const rgiInput = template === 'bavaria' ? regInicioBavariaInput : regInicioInput;
+  EyfExperience.stage('review','Comprobando la numeración guardada y los datos del curso…');
+  const remoteNext = await CertBridge.suggestNextRgi();
+  bridgeApplyRgiSuggestion(remoteNext);
   const localNext = Math.max(leerRgi('ef'), leerRgi('bav'));
-  if (usesRgi && localNext && Number(rgiInput.value) < localNext && !confirm(
+  if (usesRgi && EyfExperience.manual() && localNext && Number(rgiInput.value) < localNext && !confirm(
     'El último registro usado en este equipo fue Rgi.' + (localNext - 1)
-      + '. Vas a empezar en Rgi.' + rgiInput.value
-      + ' y repetirías números ya emitidos. ¿Continuar de todos modos?')) {
-    setStatus('Generación cancelada: revisa el número de registro inicial.', 'err');
-    return null;
-  }
-  setStatus('Consultando lotes y registros existentes en GitHub…');
-  bridgeApplyRgiSuggestion(await CertBridge.suggestNextRgi());
-  const date = courseDate();
-  const hours = horasInput.value.trim();
-  const place = ciudadInput.value.trim();
-  const instructor = instructorNombreInput.value.trim();
+      + '. Vas a empezar en Rgi.' + rgiInput.value + ' y repetirías números ya emitidos. ¿Continuar de todos modos?')) return null;
+  const date = courseDate(), hours = horasInput.value.trim(), place = ciudadInput.value.trim(), instructor = instructorNombreInput.value.trim();
   if (!date.valid || !(Number(hours.replace(',', '.')) > 0) || !place || !instructor)
     throw new Error('Completa horas, ciudad, fecha válida e instructor antes de publicar.');
   const first = Number(rgiInput.value);
-  if (usesRgi && (!Number.isSafeInteger(first) || first < 1
-      || !Number.isSafeInteger(first + participants.length - 1)))
+  if (usesRgi && (!Number.isSafeInteger(first) || first < 1 || !Number.isSafeInteger(first + participants.length - 1)))
     throw new Error('El registro Rgi inicial debe ser un entero positivo válido.');
-  const dateText = (date.second === null ? date.day : date.day + ' y ' + date.second)
-    + ' de ' + monthNames[date.month - 1] + ' de ' + date.year;
+  const dateText = (date.second === null ? date.day : date.day + ' y ' + date.second) + ' de ' + monthNames[date.month - 1] + ' de ' + date.year;
   const course = template === 'bolivar' ? cursoInput.value.trim() : cursoInput.value.trim().toUpperCase();
-  const records = participants.map(([name, id], index) => ({
-    n: name, d: bridgeMaskDocument(id), c: course, h: hours, l: place, f: dateText, i: instructor,
-    ...(usesRgi ? {r: 'Rgi.' + (first + index)} : {})
-  }));
+  const summary = {people:participants,template:templateNames[template],course,place,date:dateText,hours,rgi:usesRgi ? 'Rgi.'+first+' a Rgi.'+(first+participants.length-1) : ''};
+  if (!await EyfExperience.confirm(summary)) { EyfExperience.stage('review','Emisión cancelada. Puedes revisar los datos antes de volver a emitir.');setStatus('Emisión cancelada antes de crear registros.'); return null; }
+  const records = participants.map(([name,id],index)=>({n:name,d:bridgeMaskDocument(id),c:course,h:hours,l:place,f:dateText,i:instructor,...(usesRgi?{r:'Rgi.'+(first+index)}:{})}));
   const batch = await CertBridge.prepare(records);
-  setStatus('Publicando el lote nuevo en una rama de GitHub…');
-  return await CertBridge.publish(batch);
+  const published = await CertBridge.publish(batch);
+  EyfExperience.stage('render','Creando '+participants.length+' certificados con sus códigos únicos…');
+  return published;
+}
+
+async function bridgeFinishEmission(batch, blob, name) {
+  if (!window.EyfLibrary || !window.EyfVaultCrypto) throw new Error('No se puede guardar la copia protegida en línea. No se descargaron certificados.');
+  EyfExperience.stage('cloud','Cifrando y guardando una copia de tus archivos en la biblioteca…');
+  await EyfLibrary.archive(batch,blob,name,{template:currentTemplate});
+  EyfExperience.stage('publish','Esperando la validación y la publicación de los registros…');
+  await CertBridge.waitForPublication(batch);
+  if (EyfLibrary.markPublished) await EyfLibrary.markPublished(batch.lote);
+  const values=Object.values(batch.registros).map(r=>/^Rgi\.(\d+)$/.exec(r.r||'')).filter(Boolean).map(m=>Number(m[1]));
+  if(values.length){const next=Math.max(...values)+1;guardarRgi(currentTemplate==='bavaria'?'bav':'ef',next);bridgeApplyRgiSuggestion(next);}
+  EyfExperience.stage('done','Tu archivo ya está en la biblioteca en línea y sus registros están publicados.');
+  downloadCertificate(blob,name);
 }
 
 function bridgeDecoratePptxSlide(zip, xml, rels, slideNumber, certificate, template) {
@@ -113,4 +118,8 @@ document.addEventListener('certbridge:rgi', event => {
 });
 // The build injects these declarations before the original application's script.
 // Mount after parsing so all original form bindings exist when the user interacts.
-document.addEventListener('DOMContentLoaded', () => CertBridge.mount(), {once: true});
+document.addEventListener('DOMContentLoaded', () => {
+  CertBridge.mount();
+  // Reads public lot numbers on opening; publication still checks them again.
+  if(typeof CertBridge.suggestNextRgi==='function')void CertBridge.suggestNextRgi().catch(() => {});
+}, {once: true});

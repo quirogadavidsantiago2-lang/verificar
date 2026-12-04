@@ -1,39 +1,106 @@
 import {test,expect} from '@playwright/test';
-import {mkdtempSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
+import {readFile,mkdtemp,rm} from 'node:fs/promises';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {resolve,extname,sep,join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {resolve,join} from 'node:path';
-import {randomBytes} from 'node:crypto';
-import {execFileSync} from 'node:child_process';
+import {randomBytes,webcrypto} from 'node:crypto';
+import {gzipSync} from 'node:zlib';
+import {spawnSync} from 'node:child_process';
 
-test('interfaz cifrada: panel oculto, conexión en diálogo y carga protegida intacta',async({page})=>{
-  const root=resolve(import.meta.dirname,'../..'), dir=mkdtempSync(join(tmpdir(),'interfaz-cifrada-'));
-  const key=randomBytes(18).toString('base64url');
+const root=process.env.EYF_PUBLIC_ROOT||resolve(import.meta.dirname,'../..');
+const origin='https://eyf-loader.test',password='test-only-loader-password';
+const payloadPattern=/<script id="d" type="text\/plain">([A-Za-z0-9+/=]+)<\/script>/;
+const fixture=`<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+</head>
+<body><div class="wrap"><div class="brandbar"><strong>Generador sintético</strong></div><h1 id="fixture-ready">Aplicación desbloqueada</h1><div id="wrapRegNormal"><label>Registro</label><p class="hint">Inicio</p><input id="regInicio" value="1001"><p class="hint">Continuación</p></div><div id="wrapRegBavaria"><div id="regBavariaInputWrap"><p class="hint">Inicio</p><input id="regInicioBavaria" value="1001"></div></div></div>
+<script data-certbridge-build="generador/puente.js">window.legacyBridgeExecuted=true;</script>
+<script data-certbridge-build="generador/integracion.js">window.legacyHelperExecuted=true;</script>
+<script>
+const regInicioInput=document.getElementById('regInicio'),regInicioBavariaInput=document.getElementById('regInicioBavaria');
+const currentTemplate='normal';let generating=false;
+function leerRgi(){return 0;}function guardarRgi(){}function updateLivePreview(){}
+window.fixtureEvents=[];window.fixtureDownload=null;
+const fixtureBatch={lote:'S123',creado:'2026-12-04T10:00:00Z',branch:'certificados/lote-S123-AAAA',registros:{A123:{n:'PERSONA SINTÉTICA',d:'***123',c:'CURSO FICTICIO',h:'8',l:'CIUDAD FICTICIA',f:'2026-12-04',i:'INSTRUCTOR FICTICIO',r:'Rgi.1001'}}};
+window.CertBridge={CONFIG:{baseURL:'https://eyf-loader.test/'},mount(){},async listLibrary(){return [];},async stageArchive(batch,metadata,artifact){window.fixtureEvents.push('archive');window.fixtureEnvelopes={metadata,artifact};},async waitForPublication(){window.fixtureEvents.push('published');}};
+function downloadCertificate(blob,name){window.fixtureEvents.push('download');window.fixtureDownload={size:blob.size,name};}
+window.fixtureBolivar=async function(){const bridgeBatch=fixtureBatch,bytes=new Uint8Array([10,20,30]),format='pptx',label='fixture';
+      await CertBridge.waitForPublication(bridgeBatch);
+      downloadCertificate(new Blob([bytes], {type: format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.presentationml.presentation'}), 'Certificados_Bolivar_' + (label || 'curso') + '.' + format);
+};
+window.fixtureEf=async function(){const bridgeBatch=fixtureBatch,output=new Blob([new Uint8Array([10,20,30])]),tmplPrefix='Fixture_',safeCurso='curso',format='pptx';
+    await CertBridge.waitForPublication(bridgeBatch);
+    downloadCertificate(output, tmplPrefix + (safeCurso || 'curso') + '.' + format);
+};
+function fixtureCatch(){try{}catch(err){
+    // Deliberately avoid logging publication errors or credentials.
+}}
+</script>
+</body>
+</html>`;
+
+async function encrypt(source){
+  const salt=randomBytes(16),iv=randomBytes(12);
+  const base=await webcrypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveKey']);
+  const key=await webcrypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt']);
+  const bytes=await webcrypto.subtle.encrypt({name:'AES-GCM',iv},key,gzipSync(source));
+  return Buffer.concat([salt,iv,Buffer.from(bytes)]).toString('base64');
+}
+async function syntheticCurrentShell(){
+  const shell=await readFile(join(root,'generador/index.html'),'utf8');
+  expect(shell).toContain('data-eyf-vault-bootstrap');expect(shell).toContain('EyfCrypto.install(base,x.slice(0,16))');
+  expect(payloadPattern.test(shell)).toBeTruthy();
+  return shell.replace(payloadPattern,(_,old)=>'<script id="d" type="text/plain">'+encryptedFixture+'</script>');
+}
+let encryptedFixture;
+test.beforeAll(async()=>{encryptedFixture=await encrypt(fixture);});
+
+async function routeShell(page,shell){
+  const errors=[];page.on('pageerror',err=>errors.push(err.message));
+  await page.route('**/*',async route=>{
+    const url=new URL(route.request().url());if(url.origin!==origin){await route.abort('blockedbyclient');return;}
+    if(url.pathname==='/generador/index.html'){await route.fulfill({contentType:'text/html; charset=utf-8',body:shell});return;}
+    const path=resolve(root,'.'+decodeURIComponent(url.pathname));
+    if(!path.startsWith(resolve(root)+sep)){await route.fulfill({status:403});return;}
+    try{await route.fulfill({contentType:({'.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2'})[extname(path)]||'application/octet-stream',body:await readFile(path)});}catch{await route.fulfill({status:404,body:'fixture not found'});}
+  });
+  await page.goto(origin+'/generador/index.html');return errors;
+}
+
+test('el acceso publicado instala la clave, actualiza el generador y archiva antes de entregar',async({page})=>{
+  const errors=await routeShell(page,await syntheticCurrentShell());
+  await page.locator('#k').fill(password);await page.locator('#b').click();
+  await expect(page.locator('#fixture-ready')).toBeVisible();
+  await expect(page.locator('#eyf-library-open')).toBeVisible();
+  await expect(page.locator('#regInicio')).toHaveAttribute('readonly','');
+  const result=await page.evaluate(async()=>{
+    await fixtureEf();
+    const decrypted=await EyfVaultCrypto.decrypt(window.fixtureEnvelopes.artifact);
+    return {legacyBridge:window.legacyBridgeExecuted||false,legacyHelper:window.legacyHelperExecuted||false,keyFields:document.querySelectorAll('input[type=password]').length,events:fixtureEvents,bytes:Array.from(decrypted),download:fixtureDownload,metadata:window.fixtureEnvelopes.metadata,progress:document.getElementById('eyf-emission-progress').dataset.state};
+  });
+  expect(result.legacyBridge).toBeFalsy();expect(result.legacyHelper).toBeFalsy();expect(result.keyFields).toBe(0);
+  expect(result.events).toEqual(['archive','published','download']);expect(result.bytes).toEqual([10,20,30]);expect(result.download.name).toBe('Fixture_curso.pptx');expect(result.progress).toBe('done');
+  expect(JSON.stringify(result.metadata)).not.toContain('PERSONA SINTÉTICA');expect(result.metadata.alg).toBe('AES-GCM');expect(errors).toEqual([]);
+});
+
+test('una clave incorrecta conserva cerrado el generador y la biblioteca',async({page})=>{
+  const errors=await routeShell(page,await syntheticCurrentShell());
+  await page.locator('#k').fill('incorrecta-sintetica');await page.locator('#b').click();
+  await expect(page.locator('#e')).toContainText('Clave incorrecta');
+  await expect(page.locator('#fixture-ready')).toHaveCount(0);await expect(page.locator('#eyf-library-open')).toHaveCount(0);
+  expect(await page.evaluate(()=>typeof window.EyfVaultCrypto)).toBe('undefined');expect(errors).toEqual([]);
+});
+
+test('el comando de cifrado nuevo conserva la biblioteca al volver a cifrar',async({page})=>{
+  const directory=await mkdtemp(join(tmpdir(),'eyf-loader-fixture-'));
   try{
-    const input=join(dir,'fixture.html'),encrypted=join(dir,'encrypted.html'),updated=join(dir,'updated.html'),themed=join(dir,'themed.html');
-    writeFileSync(input,'<!doctype html><html><head>\n</head>\n<body><div class="wrap"><div class="brandbar"><h1>Certificados de prueba</h1></div><button id="genBtn">Generar</button></div><script data-certbridge-build="generador/puente.js">window.__oldModule=true;</script><script>document.addEventListener("DOMContentLoaded",()=>CertBridge.mount());</script>\n</body>\n</html>');
-    execFileSync(process.execPath,[join(root,'scripts/encriptar-generador.mjs'),input,encrypted],{input:key+'\n'});
-    execFileSync(process.execPath,[join(root,'scripts/actualizar-interfaz-cifrada.mjs'),encrypted,updated]);
-    execFileSync(process.execPath,[join(root,'scripts/aplicar-diseno-cifrado.mjs'),updated,themed]);
-    const payload=s=>/<script id="d" type="text\/plain">([A-Za-z0-9+/=]+)<\/script>/.exec(s)[1];
-    expect(payload(readFileSync(themed,'utf8'))).toBe(payload(readFileSync(encrypted,'utf8')));
-    await page.route('**/*',route=>{
-      const url=new URL(route.request().url());
-      if(url.origin!=='http://127.0.0.1:4174')return route.abort();
-      if(url.pathname.endsWith('/puente.js'))return route.fulfill({contentType:'text/javascript',body:readFileSync(join(root,'generador/puente.js'))});
-      if(url.pathname.endsWith('/diseno.js'))return route.fulfill({contentType:'text/javascript',body:readFileSync(join(root,'generador/diseno.js'))});
-      if(url.pathname.startsWith('/assets/'))return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.svg')?'image/svg+xml':'application/octet-stream',body:readFileSync(join(root,url.pathname.slice(1)))});
-      return route.fulfill({contentType:'text/html',body:readFileSync(themed)});
-    });
-    await page.goto('http://127.0.0.1:4174/generador/');
-    await page.locator('#k').fill(key);await page.locator('#b').click();
-    await expect(page.locator('#genBtn')).toBeVisible();
-    await expect(page.locator('.eyf-generator-intro')).toBeVisible();
-    await expect(page.locator('body')).toHaveAttribute('data-eyf-app','generator');
-    await expect(page.locator('#certbridge-panel')).toBeHidden();
-    await expect(page.locator('#certbridge-token')).toBeHidden();
-    await expect(page.locator('#certbridge-progress')).toBeHidden();
-    expect(await page.evaluate(()=>window.__oldModule)).toBeUndefined();
-    await page.locator('#certbridge-settings').click();await expect(page.locator('#certbridge-token')).toBeVisible();
-    await page.getByRole('button',{name:'Cerrar',exact:true}).click();await expect(page.locator('#certbridge-panel')).toBeHidden();
-  }finally{rmSync(dir,{recursive:true,force:true});}
+    const input=join(directory,'synthetic.html'),output=join(directory,'encrypted.html');
+    const modern='<!doctype html><html><head></head><body><h1 id="modern-ready">Generador moderno sintético</h1><script data-certbridge-build="generador/biblioteca.js">window.modernLibrary=true;</script><script>async function bridgeFinishEmission(){}</script></body></html>';
+    writeFileSync(input,modern,'utf8');
+    const command=spawnSync(process.execPath,[join(root,'scripts/encriptar-generador.mjs'),input,output],{input:password+'\n',encoding:'utf8',timeout:30000});
+    expect(command.status).toBe(0);const shell=readFileSync(output,'utf8');expect(shell).not.toContain('Generador moderno sintético');
+    const errors=await routeShell(page,shell);await page.locator('#k').fill(password);await page.locator('#b').click();
+    await expect(page.locator('#modern-ready')).toBeVisible();
+    expect(await page.evaluate(()=>({library:window.modernLibrary,crypto:typeof EyfVaultCrypto.encrypt,passwordFields:document.querySelectorAll('input[type=password]').length}))).toEqual({library:true,crypto:'function',passwordFields:0});expect(errors).toEqual([]);
+  }finally{if(!resolve(directory).startsWith(resolve(tmpdir())+sep)||!resolve(directory).split(sep).at(-1).startsWith('eyf-loader-fixture-'))throw Error('Directorio temporal inesperado.');await rm(directory,{recursive:true,force:true});}
 });

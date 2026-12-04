@@ -9,7 +9,7 @@ if [ -z "$BASE" ]; then echo "::error::No se pudo determinar el commit base; no 
 git rev-parse --verify "$BASE^{commit}" >/dev/null
 git rev-parse --verify "$FIN^{commit}" >/dev/null
 # Excluir solo adiciones. Sin pipelines que puedan ocultar un error de Git.
-CAMBIOS="$(git diff --name-status --no-renames --diff-filter=a "$BASE" "$FIN" -- data/)"
+CAMBIOS="$(git diff --name-status --no-renames --diff-filter=a "$BASE" "$FIN" -- data/ biblioteca/)"
 if [ -n "$CAMBIOS" ]; then
   echo "::error title=Lote publicado modificado::Los lotes ya publicados no se editan ni se borran; solo se agregan lotes nuevos. Para una corrección autorizada, el administrador debe activar la variable PERMITIR_EDITAR_LOTES=1 y luego quitarla."
   echo "$CAMBIOS"; exit 1

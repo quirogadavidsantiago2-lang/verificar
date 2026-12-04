@@ -17,7 +17,8 @@ index.html                  Página de verificación
 robots.txt                  Pide a los buscadores no rastrear data/
 assets/style.css            Estilos (rojo #d71920, azul #0b2a4a)
 assets/app.js               Lógica: lectura del código, consulta, escáner QR
-assets/logo.svg             Logo (marcador de posición: reemplázalo por el real)
+assets/logo-eyf.png         Logo E&F
+generador/                 Acceso cifrado, emisión y biblioteca protegida
 data/<LOTE>.json            Un archivo por lote (lo sube el generador externo)
 scripts/validate-data.mjs   Validador del formato de data/*.json
 .github/workflows/          Action que corre el validador en cada push
@@ -80,13 +81,15 @@ Validar en tu computador: `node scripts/validate-data.mjs data` (Node 18 o super
 ## Generador de certificados (opcional, cifrado)
 
 El generador contiene las plantillas y **las firmas** del instructor y del gerente: no lo publiques en abierto. Si quieres tenerlo en línea:
-1. Genera la versión cifrada: `node scripts/encriptar-generador.mjs IA_DE_CERTIFICADOS_profesional.html generador/index.html` (te pide la clave; mínimo 14 caracteres).
+1. Genera la versión cifrada: `node scripts/encriptar-generador.mjs IA_DE_CERTIFICADOS_profesional.html generador/index.html` (te pide la clave; mínimo 7 caracteres).
 2. Sube solo `generador/index.html`. Quedará en `…/generador/` y pide la clave en el navegador.
 3. La clave es la única protección: usa una frase larga y única, y no la compartas por chat. Si la pierdes, vuelve a cifrar con otra.
 4. El PDF de las plantillas E&F necesita el `.exe` local; en línea sirven PowerPoint y el PDF de Bolívar.
 5. El puente consulta los lotes de `main` para sugerir el siguiente Rgi y comprobar su unicidad. Conserva también el aviso de números ya usados en el navegador. Las descargas esperan a que la revisión validada esté publicada y el lote exacto aparezca en Pages.
 
 El código público del puente no contiene las plantillas ni las firmas. Consulta [PUENTE_GENERADOR.md](PUENTE_GENERADOR.md) para actualizar la copia local, probar con una API simulada y cifrar el generador con una clave que solo escribes tú.
+
+Las nuevas emisiones guardan también una copia cifrada del archivo en la **Biblioteca**, con búsqueda y recuperación desde otro computador. El Rgi continúa automáticamente desde el último publicado. Consulta [BIBLIOTECA.md](BIBLIOTECA.md) para uso, recuperación y límites.
 
 ## Privacidad
 

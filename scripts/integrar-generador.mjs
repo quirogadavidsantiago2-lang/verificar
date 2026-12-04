@@ -41,12 +41,14 @@ replace('const participants = rows.map(([name, id]) => [nombresMayusculas.checke
 // Public code cannot bypass the branch/PR/merge/Pages publication gate.
 replace("setStatus('Generando certificados…');", "setStatus('Preparando publicación y certificados…');\n  const bridgeWrap = document.querySelector('.wrap');\n  const bridgeWasInert = bridgeWrap.inert;\n  bridgeWrap.inert = true;");
 replace('const bytes = await generateBolivar(participants, format);',
-  'const bytes = await generateBolivar(participants, format, bridgeBatch.codes);\n      await CertBridge.waitForPublication(bridgeBatch);');
+  'const bytes = await generateBolivar(participants, format, bridgeBatch.codes);');
 replace("downloadCertificate(output, tmplPrefix + (safeCurso || 'curso') + '.' + format);",
-  "await CertBridge.waitForPublication(bridgeBatch);\n    downloadCertificate(output, tmplPrefix + (safeCurso || 'curso') + '.' + format);");
+  "await bridgeFinishEmission(bridgeBatch, output, tmplPrefix + (safeCurso || 'curso') + '.' + format);");
+replace("downloadCertificate(new Blob([bytes], {type: format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.presentationml.presentation'}), 'Certificados_Bolivar_' + (label || 'curso') + '.' + format);",
+  "await bridgeFinishEmission(bridgeBatch, new Blob([bytes], {type: format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.presentationml.presentation'}), 'Certificados_Bolivar_' + (label || 'curso') + '.' + format);");
 replace('  }finally{\n    generating = false;\n    checkReady();',
   '  }finally{\n    bridgeWrap.inert = bridgeWasInert;\n    generating = false;\n    checkReady();');
-replace('    console.error(err);', '    // Deliberately avoid logging publication errors or credentials.');
+replace('    console.error(err);', "    if(window.EyfExperience)EyfExperience.stage('error',err.message);\n    // Deliberately avoid logging publication errors or credentials.");
 
 // Keep the local duplicate warning, now checked globally across both local series
 // by bridgeBeginEmission BEFORE any repository mutation.
@@ -76,7 +78,7 @@ replace('    }\n    return deck.write({outputType: \'arraybuffer\'});',
   '      bridgeAddBolivarPptx(slide, bridgeCodes[bridgeIndex]);\n    }\n    return deck.write({outputType: \'arraybuffer\'});');
 replace('  }\n  return result.save();', '    await bridgeAddBolivarPdf(page, result, regular, bridgeCodes[bridgeIndex]);\n  }\n  return result.save();');
 
-const assets = ['vendor/qrcode-generator.js', 'generador/puente.js', 'generador/integracion.js', 'generador/diseno.js'];
+const assets = ['vendor/qrcode-generator.js', 'generador/puente.js', 'generador/integracion.js', 'generador/diseno.js', 'generador/biblioteca.js', 'generador/experiencia.js'];
 const blocks = [];
 const qrLicense = await readFile(join(root, 'vendor/LICENSE-qrcode-generator.txt'), 'utf8');
 for (const asset of assets) {
