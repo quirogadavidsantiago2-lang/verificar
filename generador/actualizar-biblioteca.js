@@ -2,6 +2,7 @@
 (function(global){
   'use strict';
   function transform(input){
+    input=input.replaceAll('cedula = bridgeMaskDocument(r[1]);','cedula = r[1];').replaceAll('name, bridgeMaskDocument(id)]);','name, id]);').replaceAll('escapeHtml(bridgeMaskDocument(cedula))','escapeHtml(cedula)');
     if(input.includes('data-eyf-library-upgrade'))return input;
     if(input.includes('data-certbridge-build="generador/biblioteca.js"')&&input.includes('async function bridgeFinishEmission('))return input;
     let html=input;
@@ -18,6 +19,7 @@
     replace("    await CertBridge.waitForPublication(bridgeBatch);\n    downloadCertificate(output, tmplPrefix + (safeCurso || 'curso') + '.' + format);",
       "    await bridgeFinishEmission(bridgeBatch, output, tmplPrefix + (safeCurso || 'curso') + '.' + format);");
     replace("    // Deliberately avoid logging publication errors or credentials.","    if(window.EyfExperience)EyfExperience.stage('error',err.message);\n    // Deliberately avoid logging publication errors or credentials.");
+    html=html.replace('cedula = bridgeMaskDocument(r[1]);','cedula = r[1];').replace('name, bridgeMaskDocument(id)]);','name, id]);');
     return html;
   }
   global.EyfUpgrade=Object.freeze({transform});

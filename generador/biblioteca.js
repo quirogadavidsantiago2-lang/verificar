@@ -12,10 +12,13 @@
   .eyf-library-head{display:flex;justify-content:space-between;align-items:start;gap:18px;margin-bottom:22px}.eyf-library-head p{margin:0;color:#657987;font-size:13px;max-width:650px}
   #eyf-library-dialog button{width:auto!important;min-height:39px;padding:8px 14px!important;border:1px solid #cbd8e0!important;border-radius:9px!important;background:#fff!important;color:#163246!important;font:600 12px EyfSans,system-ui!important;cursor:pointer;box-shadow:none!important}
   #eyf-library-dialog button:disabled{opacity:.5;cursor:wait}#eyf-library-dialog button[data-action=download],#eyf-library-dialog button[data-action=resume]{background:#102e42!important;border-color:#102e42!important;color:white!important}
+  #eyf-library-dialog button[data-action=delete]{color:#b42318!important;border-color:#edcfcc!important;background:#fff!important;font-size:11px!important;padding:7px 10px!important}.eyf-library-file-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+  #eyf-library-count{font-size:12px;font-weight:600;color:#476273;margin:0 0 14px}.eyf-library-filename{font-size:11px!important;color:#476273!important;padding-top:4px;overflow-wrap:anywhere}.eyf-library-certificates{margin-top:15px;padding-top:13px;border-top:1px solid #e4ebef}.eyf-library-certificates summary{color:#35576b;font:600 12px/1.5 EyfSans,system-ui;cursor:pointer}.eyf-library-certificate-list{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:10px}.eyf-library-certificate{min-width:0;display:grid;gap:8px;padding:12px;border:1px solid #dfe8ed;border-radius:10px;background:#f8fafb}.eyf-library-certificate strong{font-size:12px;line-height:1.5;color:#163246;overflow-wrap:anywhere}.eyf-library-certificate-data{display:flex;gap:8px 12px;flex-wrap:wrap;font-size:11px;color:#657987}.eyf-library-certificate-actions{display:flex;align-items:center;gap:9px 12px;flex-wrap:wrap}.eyf-library-code{font:600 12px/1.4 ui-monospace,Consolas,monospace;color:#163246;background:#eaf0f3;padding:5px 7px;border-radius:5px;user-select:all;white-space:nowrap}#eyf-library-dialog button[data-action=copy]{font-size:11px!important;min-height:32px;padding:6px 8px!important}.eyf-library-verify{color:#35576b;font-size:11px;font-weight:600;text-decoration:underline;text-underline-offset:3px}.eyf-library-verify-note{color:#657987;font-size:11px;line-height:1.5}.eyf-library-certificates summary:focus-visible,.eyf-library-verify:focus-visible{outline:3px solid #789cac;outline-offset:3px}
   .eyf-library-toolbar{display:grid;grid-template-columns:minmax(220px,1fr) 180px auto;gap:12px;align-items:end;margin-bottom:16px}.eyf-library-field label{display:block;font-size:12px;font-weight:600;margin-bottom:6px}.eyf-library-field input,.eyf-library-field select{width:100%;height:42px;margin:0!important;border:1px solid #cbd8e0!important;border-radius:9px!important;padding:9px 12px!important;background:#fff!important;color:#163246!important;font:14px EyfSans,system-ui!important}
   #eyf-library-status{font-size:13px;color:#657987;margin:8px 0 16px;min-height:20px}#eyf-library-status[data-kind=error]{color:#b42318}#eyf-library-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}#eyf-library-wait[hidden]{display:none!important}
   .eyf-library-card{border:1px solid #dde6eb;background:#fff;border-radius:14px;padding:20px;min-width:0}.eyf-library-card h3{margin:10px 0 7px;color:#102e42;font:600 17px/1.35 EyfSans,system-ui;overflow-wrap:anywhere}.eyf-library-badge{display:inline-flex;padding:4px 8px;background:#e8f3ec;color:#276346;border-radius:5px;font-size:10px;font-weight:600;letter-spacing:.4px;text-transform:uppercase}.eyf-library-badge[data-pending=true]{background:#fff1d8;color:#805b17}.eyf-library-card p{font-size:12px;color:#657987;margin:6px 0;overflow-wrap:anywhere}.eyf-library-names{color:#35576b!important;line-height:1.6}.eyf-library-card footer{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid #e4ebef;padding-top:14px;margin-top:14px}.eyf-library-card footer span{font-size:11px;color:#657987}.eyf-library-empty{grid-column:1/-1;text-align:center;padding:45px 20px;border:1px dashed #bacbd5;border-radius:14px;color:#657987;background:#fff}.eyf-library-empty strong{display:block;color:#163246;font-size:17px;margin-bottom:7px}.eyf-library-safety{font-size:11px;color:#657987;border-top:1px solid #dce6eb;margin:22px 0 0;padding-top:14px}
   #eyf-library-dialog :focus-visible{outline:3px solid #789cac!important;outline-offset:3px}
+  #eyf-library-delete-dialog{box-sizing:border-box;width:min(540px,92vw);max-height:88dvh;overflow:auto;padding:28px;border:1px solid #edcfcc;border-top:4px solid #b42318;border-radius:18px;background:#fff;color:#163246;font:14px/1.5 EyfSans,system-ui;box-shadow:0 20px 80px #071b2b40}#eyf-library-delete-dialog::backdrop{background:#071b2bbf;backdrop-filter:blur(3px)}#eyf-library-delete-dialog *{box-sizing:border-box}#eyf-library-delete-dialog h2{margin:0 0 12px;color:#102e42;font:600 24px/1.2 EyfSans,system-ui;letter-spacing:-.5px}#eyf-library-delete-dialog p{margin:0 0 16px;color:#657987;font-size:13px}#eyf-library-delete-dialog dl{margin:0 0 20px;padding:5px 15px;border:1px solid #e1e8ec;border-radius:12px;background:#f8fafb}#eyf-library-delete-dialog dl>div{display:grid;grid-template-columns:94px 1fr;gap:12px;padding:10px 0;border-bottom:1px solid #e5ecef}#eyf-library-delete-dialog dl>div:last-child{border:0}#eyf-library-delete-dialog dt{color:#657987;font-size:12px}#eyf-library-delete-dialog dd{margin:0;color:#163246;font-size:12px;font-weight:600;overflow-wrap:anywhere}.eyf-library-delete-actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}#eyf-library-delete-dialog button{width:auto!important;min-height:42px;padding:10px 15px!important;border:1px solid #cbd8e0!important;border-radius:9px!important;background:#fff!important;color:#476273!important;font:600 12px EyfSans,system-ui!important;cursor:pointer}#eyf-library-delete-dialog #eyf-library-delete-confirm{border-color:#b42318!important;background:#b42318!important;color:#fff!important}#eyf-library-delete-dialog :focus-visible{outline:3px solid #789cac!important;outline-offset:3px}
   @media(max-width:650px){#eyf-library-dialog{padding:20px;width:94vw;border-radius:16px;max-height:92dvh}.eyf-library-head{gap:10px}.eyf-library-head h2{font-size:23px!important}.eyf-library-head p{font-size:12px}#eyf-library-results{grid-template-columns:1fr}.eyf-library-toolbar{grid-template-columns:1fr auto}.eyf-library-field:first-child{grid-column:1/-1}.eyf-library-card{padding:17px}.eyf-library-card footer{flex-wrap:wrap}}
   `;
 
@@ -24,11 +27,18 @@
     const bridge = () => options.bridge || global.CertBridge;
     const cryptoProvider = () => options.crypto || global.EyfVaultCrypto;
     const idb = options.indexedDB === undefined ? global.indexedDB : options.indexedDB;
-    let dialog, results, statusNode, searchInput, filterInput, refreshButton, waitingControls, cancelWait, checkWait;
-    let entries = [], refreshTicket = 0, databasePromise, activeDownload = false;
+    let dialog, results, countNode, statusNode, searchInput, filterInput, refreshButton, waitingControls, cancelWait, checkWait, deleteDialog, deleteDetails, deleteConfirm, deleteCancel;
+    let entries = [], refreshTicket = 0, databasePromise, activeOperation = null;
+    const deletedLots = new Set();
 
     function setStatus(message, kind = 'info') {
       if (statusNode) { statusNode.textContent = message; statusNode.dataset.kind = kind; }
+    }
+    function operation(name) {
+      activeOperation = name;
+      if (refreshButton) refreshButton.disabled = !!name;
+      if (results) for (const button of results.querySelectorAll('button[data-action]')) button.disabled = !!name;
+      if (results) results.setAttribute('aria-busy', String(!!name));
     }
     function requireCrypto() {
       const provider = cryptoProvider();
@@ -127,7 +137,7 @@
     async function markPublished(lote) {
       if (!ID.test(lote || '')) return;
       try { await journal('delete', lote); } catch (_) { /* El archivo ya está confirmado en la nube. */ }
-      entries = entries.map(entry => entry.meta.lote === lote ? { ...entry, pending: false, branch: null, draft: null } : entry);
+      entries = entries.filter(entry => !deletedLots.has(entry.meta.lote)).map(entry => entry.meta.lote === lote ? { ...entry, pending: false, branch: null, draft: null } : entry);
       if (results) render();
     }
     async function readEntries(list, provider, pending = false) {
@@ -140,18 +150,23 @@
             const envelope = await client.readLibraryBlob(item.sha);
             const meta = validateMetadata(JSON.parse(decoder.decode(await provider.decrypt(envelope))));
             if (item.path !== 'biblioteca/entradas/' + meta.lote + '.eyf') throw new Error('Código diferente');
-            loaded.push({ meta, pending, branch: item.branch || null });
+            loaded.push({ meta, pending, branch: item.branch || null, metadataSha: item.sha });
           } catch (_) { failed++; }
         }
       }));
       return { loaded, failed };
     }
     async function refresh() {
-      mount(); const ticket = ++refreshTicket;
-      refreshButton.disabled = true; setStatus('Consultando tu biblioteca protegida…');
+      mount(); if (activeOperation) return;
+      const ticket = ++refreshTicket;
+      operation('refresh'); setStatus('Consultando tu biblioteca protegida…');
       try {
         const provider = requireCrypto(), client = requireBridge();
-        const cloud = await readEntries(await client.listLibrary(), provider);
+        const index = await client.listLibrary({ withPublished: true });
+        const cloudIndex = Array.isArray(index) ? index : index.entries;
+        const publishedLots = new Set(Array.isArray(index) ? [] : index.publishedLots);
+        const cloudLots = new Set(cloudIndex.map(item => item.path.slice(-8,-4)));
+        const cloud = await readEntries(cloudIndex, provider);
         let pending = { loaded: [], failed: 0 }, pendingUnavailable = false;
         if (typeof client.listPendingLibrary === 'function') {
           try { pending = await readEntries(await client.listPendingLibrary(), provider, true); }
@@ -161,9 +176,11 @@
         try { drafts = await journal('all'); } catch (_) { /* Dispositivo sin almacenamiento local. */ }
         const local = []; let localFailures = 0;
         for (const draft of drafts || []) {
+          if (deletedLots.has(draft.lote)) continue;
           try {
             const meta = validateMetadata(JSON.parse(decoder.decode(await provider.decrypt(draft.metadataEnvelope))));
             if (draft.lote !== meta.lote || !draft.branch || !draft.artifactEnvelope) throw new Error('Borrador incompatible');
+            if (publishedLots.has(meta.lote) && !cloudLots.has(meta.lote)) { try { await journal('delete', meta.lote); } catch (_) {} continue; }
             local.push({ meta, pending: true, branch: draft.branch, draft });
           } catch (_) { localFailures++; }
         }
@@ -171,6 +188,7 @@
         // La nube publicada tiene prioridad sobre una recuperación local o una rama antigua.
         const unique = new Map();
         for (const entry of [...local, ...pending.loaded, ...cloud.loaded]) {
+          if (deletedLots.has(entry.meta.lote)) continue;
           const old = unique.get(entry.meta.lote);
           unique.set(entry.meta.lote, old && old.draft && entry.pending ? { ...entry, draft: old.draft } : entry);
         }
@@ -182,7 +200,7 @@
           : `${entries.length} emisiones disponibles${pendingUnavailable ? '. No se pudieron consultar las emisiones pendientes; vuelve a actualizar.' : '. Tus archivos permanecen cifrados en línea.'}`, failures ? 'error' : 'info');
       } catch (error) {
         if (ticket === refreshTicket) { entries = []; render(); setStatus(error && error.message || 'No se pudo consultar la biblioteca. Revisa la conexión y vuelve a intentar.', 'error'); }
-      } finally { if (ticket === refreshTicket) refreshButton.disabled = false; }
+      } finally { if (ticket === refreshTicket) operation(null); }
     }
     function normalized(value) { return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es'); }
     function matches(entry) {
@@ -200,17 +218,62 @@
       const value = new Date(date);
       return Number.isNaN(value.getTime()) ? 'Fecha no disponible' : new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium' }).format(value);
     }
+    function verificationURL(code) {
+      try {
+        const client = requireBridge(), value = client.CONFIG && client.CONFIG.baseURL;
+        if (typeof value !== 'string' || !/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code)) return null;
+        const url = new global.URL(value);
+        if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname))) return null;
+        if (url.username || url.password || url.search || url.hash || !url.pathname.endsWith('/')) return null;
+        url.searchParams.set('c', code); return url.href;
+      } catch (_) { return null; }
+    }
+    async function copyCode(code) {
+      if (activeOperation) return;
+      operation('copy');
+      try {
+        requireCrypto();
+        if (!/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code) || !global.navigator.clipboard || typeof global.navigator.clipboard.writeText !== 'function') throw new Error('Portapapeles no disponible.');
+        await global.navigator.clipboard.writeText(code);
+        setStatus('Código ' + code + ' copiado.');
+      } catch (_) { setStatus('No se pudo copiar automáticamente. Selecciona el código visible ' + code + ' y cópialo manualmente.', 'error'); }
+      finally { operation(null); }
+    }
+    function certificateDetails(entry) {
+      const meta = entry.meta, records = Object.entries(meta.batch.registros), details = element('details', 'eyf-library-certificates');
+      details.append(element('summary', '', 'Ver ' + records.length + (records.length === 1 ? ' certificado' : ' certificados')));
+      if (entry.pending) details.append(element('p', 'eyf-library-verify-note', 'La verificación estará disponible cuando termine la publicación.'));
+      const list = element('ul', 'eyf-library-certificate-list'); let rendered = false; details.append(list);
+      details.addEventListener('toggle', () => {
+        if (!details.open || rendered || !details.isConnected) return;
+        rendered = true;
+        for (const [id, row] of records) {
+          const code = meta.lote + '-' + id, item = element('li', 'eyf-library-certificate'); item.dataset.code = code;
+          item.append(element('strong', '', row.n));
+          const data = element('div', 'eyf-library-certificate-data'); data.append(element('span', '', 'Documento ' + row.d), element('span', '', row.r || 'Sin Rgi'));
+          const actions = element('div', 'eyf-library-certificate-actions'); actions.append(element('code', 'eyf-library-code', code));
+          const copy = element('button', '', 'Copiar código'); copy.type = 'button'; copy.dataset.action = 'copy'; copy.disabled = !!activeOperation; copy.setAttribute('aria-label', 'Copiar código ' + code); copy.onclick = () => void copyCode(code); actions.append(copy);
+          if (entry.pending === false) {
+            const url = verificationURL(code);
+            if (url) { const link = element('a', 'eyf-library-verify', 'Abrir verificación'); link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.setAttribute('aria-label', 'Abrir verificación del código ' + code); actions.append(link); }
+            else actions.append(element('span', 'eyf-library-verify-note', 'Verificación no disponible: revisa la URL del verificador.'));
+          }
+          item.append(data, actions); list.append(item);
+        }
+      });
+      return details;
+    }
     async function download(entry, button) {
-      if (activeDownload) { setStatus('Ya hay una recuperación en curso. Espera o cancela la espera actual.'); return; }
+      if (activeOperation) return;
       let client, provider;
       try { client = requireBridge(); provider = requireCrypto(); }
       catch (error) { setStatus(error && error.message || 'No se pudo abrir la biblioteca.', 'error'); return; }
-      button.disabled = true; activeDownload = true;
+      operation('download');
       const controller = new global.AbortController();
       let cancelled = false, rejectCancellation;
       const cancellation = new Promise((_, reject) => { rejectCancellation = reject; });
       waitingControls.hidden = false;
-      checkWait.hidden = typeof client.checkPublicationNow !== 'function';
+      checkWait.hidden = true;
       checkWait.onclick = () => { if (typeof client.checkPublicationNow === 'function') client.checkPublicationNow(); };
       cancelWait.onclick = () => { cancelled = true; controller.abort(); if (typeof client.cancel === 'function') client.cancel(); rejectCancellation(new Error('Espera cancelada. No se descargaron archivos; puedes continuar el lote desde la biblioteca.')); };
       try {
@@ -230,18 +293,53 @@
         await markPublished(entry.meta.lote);
         setStatus('Archivo descargado desde tu biblioteca. Se conservaron sus códigos y números de registro.');
       } catch (error) { setStatus(error && error.message || 'No se pudo recuperar el archivo. Intenta de nuevo.', 'error'); }
-      finally { button.disabled = false; activeDownload = false; waitingControls.hidden = true; cancelWait.onclick = null; checkWait.onclick = null; }
+      finally { operation(null); waitingControls.hidden = true; cancelWait.onclick = null; checkWait.onclick = null; }
+    }
+    function confirmDeletion(entry) {
+      const meta = entry.meta, client = bridge(); deleteDetails.replaceChildren();
+      for (const [label, value] of [['Lote', meta.lote], ['Curso', meta.course || 'Certificados de formación'], ['Archivo', safeName(meta.file.name)], ['Certificados', Object.keys(meta.batch.registros).length], ['Fecha', formatDate(meta.creado)], ['Repositorio', client && client.CONFIG && client.CONFIG.owner && client.CONFIG.repo ? client.CONFIG.owner + '/' + client.CONFIG.repo : 'Repositorio conectado']]) {
+        const row = element('div'); row.append(element('dt', '', label), element('dd', '', String(value))); deleteDetails.append(row);
+      }
+      return new Promise(resolve => {
+        const finish = answer => { deleteDialog.oncancel = null; deleteConfirm.onclick = null; deleteCancel.onclick = null; deleteDialog.close(); resolve(answer); };
+        deleteConfirm.onclick = () => finish(true); deleteCancel.onclick = () => finish(false);
+        deleteDialog.oncancel = event => { event.preventDefault(); finish(false); };
+        deleteDialog.showModal(); deleteCancel.focus();
+      });
+    }
+    async function remove(entry, button) {
+      if (activeOperation || entry.pending !== false) return;
+      operation('confirm-delete'); let confirmed = false;
+      try {
+        confirmed = await confirmDeletion(entry);
+        if (!confirmed) return;
+        requireCrypto(); const client = requireBridge();
+        if (typeof client.deleteLibrary !== 'function') throw new Error('La eliminación todavía no está disponible. Actualiza el generador.');
+        operation('delete'); ++refreshTicket;
+        setStatus('Eliminando la copia protegida y su ficha de la biblioteca…');
+        const outcome = await client.deleteLibrary(entry.meta, { metadataSha: entry.metadataSha, onProgress: progress => {
+          const message = typeof progress === 'string' ? progress : progress && progress.message;
+          if (message) setStatus(String(message));
+        } });
+        if (!outcome || outcome.removed !== true) throw new Error('Todavía no se confirmó la eliminación. La copia sigue visible; actualiza la biblioteca antes de intentar otra vez.');
+        deletedLots.add(entry.meta.lote);
+        await markPublished(entry.meta.lote);
+        entries = entries.filter(item => item.meta.lote !== entry.meta.lote); render();
+        setStatus('Copia y ficha eliminadas de la biblioteca. Los certificados siguen siendo verificables.');
+      } catch (error) { setStatus(error && error.message || 'No se pudo eliminar la copia. Sigue disponible en la biblioteca; vuelve a intentarlo.', 'error'); }
+      finally { operation(null); if (confirmed && deletedLots.has(entry.meta.lote)) refreshButton.focus(); else if (button && button.isConnected) button.focus(); }
     }
     function render() {
       results.replaceChildren();
-      const visible = entries.filter(matches);
+      const matchesEntries = entries.filter(matches), visible = matchesEntries.slice(0, 200), count = visible.reduce((sum, entry) => sum + Object.keys(entry.meta.batch.registros).length, 0);
+      if (countNode) countNode.textContent = visible.length + (visible.length === 1 ? ' emisión' : ' emisiones') + ' · ' + count + (count === 1 ? ' certificado' : ' certificados') + (matchesEntries.length > visible.length ? ' · Se muestran las primeras 200 emisiones; filtra para encontrar las demás.' : '');
       if (!visible.length) {
         const empty = element('div', 'eyf-library-empty');
         empty.append(element('strong', '', entries.length ? 'No encontramos coincidencias' : 'Tu biblioteca comienza con la próxima emisión'),
           element('span', '', entries.length ? 'Prueba con un nombre, curso, fecha, código o Rgi diferente.' : 'Los próximos certificados se guardarán cifrados aquí. Las emisiones anteriores sin archivo archivado no aparecen todavía.'));
         results.append(empty); return;
       }
-      for (const entry of visible.slice(0, 200)) {
+      for (const entry of visible) {
         const meta = entry.meta, card = element('article', 'eyf-library-card'); card.dataset.lote = meta.lote;
         const badge = element('span', 'eyf-library-badge', entry.pending ? 'Pendiente de publicación' : 'Guardado en línea'); badge.dataset.pending = String(entry.pending);
         card.append(badge, element('h3', '', meta.course || 'Certificados de formación'));
@@ -249,11 +347,17 @@
         card.append(element('p', '', formatDate(meta.creado) + ' · Lote ' + meta.lote + ' · ' + rows.length + (rows.length === 1 ? ' certificado' : ' certificados')));
         const namesText = names.slice(0, 4).join(' · ') + (names.length > 4 ? ' · +' + (names.length - 4) + ' personas' : '');
         card.append(element('p', 'eyf-library-names', namesText));
+        card.append(element('p', 'eyf-library-filename', 'Archivo: ' + safeName(meta.file.name)), certificateDetails(entry));
         const footer = element('footer'), fileType = /\.pdf$/i.test(meta.file.name) ? 'PDF' : 'PowerPoint';
         footer.append(element('span', '', fileType + ' · ' + Math.max(1, Math.round(meta.file.size / 1024)) + ' KB'));
         const button = element('button', '', entry.pending ? 'Continuar y descargar' : 'Descargar ' + (fileType === 'PDF' ? 'PDF' : 'PowerPoint'));
-        button.type = 'button'; button.dataset.action = entry.pending ? 'resume' : 'download'; button.onclick = () => void download(entry, button);
-        footer.append(button); card.append(footer); results.append(card);
+        button.type = 'button'; button.dataset.action = entry.pending ? 'resume' : 'download'; button.disabled = !!activeOperation; button.onclick = () => void download(entry, button);
+        const actions = element('div', 'eyf-library-file-actions'); actions.append(button);
+        if (entry.pending === false) {
+          const removeButton = element('button', '', 'Eliminar'); removeButton.type = 'button'; removeButton.dataset.action = 'delete'; removeButton.disabled = !!activeOperation;
+          removeButton.setAttribute('aria-label', 'Eliminar de la biblioteca el lote ' + meta.lote); removeButton.onclick = () => void remove(entry, removeButton); actions.append(removeButton);
+        }
+        footer.append(actions); card.append(footer); results.append(card);
       }
     }
     function mount() {
@@ -278,10 +382,18 @@
       statusNode = element('p'); statusNode.id = 'eyf-library-status'; statusNode.setAttribute('role', 'status'); statusNode.setAttribute('aria-live', 'polite'); dialog.append(statusNode);
       waitingControls = element('div'); waitingControls.id = 'eyf-library-wait'; waitingControls.hidden = true; waitingControls.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px;';
       checkWait = element('button', '', 'Comprobar ahora'); checkWait.type = 'button'; checkWait.id = 'eyf-library-check';
-      cancelWait = element('button', '', 'Cancelar espera'); cancelWait.type = 'button'; cancelWait.id = 'eyf-library-cancel'; waitingControls.append(checkWait, cancelWait); dialog.append(waitingControls);
+      cancelWait = element('button', '', 'Cancelar espera'); cancelWait.type = 'button'; cancelWait.id = 'eyf-library-cancel'; waitingControls.append(checkWait); dialog.append(waitingControls);
+      countNode = element('p'); countNode.id = 'eyf-library-count'; countNode.setAttribute('role', 'status'); countNode.setAttribute('aria-live', 'polite'); countNode.setAttribute('aria-atomic', 'true'); dialog.append(countNode);
       results = element('div'); results.id = 'eyf-library-results'; dialog.append(results);
       dialog.append(element('p', 'eyf-library-safety', 'Solo se muestran archivos que tu clave puede abrir. La descarga comprueba la publicación y la integridad del original. Bloquear vuelve a solicitar tu clave y elimina el acceso de esta página.'));
       doc.body.append(dialog);
+      deleteDialog = element('dialog'); deleteDialog.id = 'eyf-library-delete-dialog'; deleteDialog.setAttribute('aria-labelledby', 'eyf-library-delete-title'); deleteDialog.setAttribute('aria-describedby', 'eyf-library-delete-description');
+      const deleteTitle = element('h2', '', 'Eliminar de la biblioteca'); deleteTitle.id = 'eyf-library-delete-title';
+      const description = element('p', '', 'Se eliminarán la copia del archivo y su ficha de la biblioteca. Los certificados seguirán siendo verificables. GitHub conserva versiones anteriores en el historial.'); description.id = 'eyf-library-delete-description';
+      deleteDetails = element('dl'); const deleteActions = element('div', 'eyf-library-delete-actions');
+      deleteCancel = element('button', '', 'Conservar archivo'); deleteCancel.type = 'button'; deleteCancel.id = 'eyf-library-delete-cancel';
+      deleteConfirm = element('button', '', 'Eliminar copia'); deleteConfirm.type = 'button'; deleteConfirm.id = 'eyf-library-delete-confirm';
+      deleteActions.append(deleteCancel, deleteConfirm); deleteDialog.append(deleteTitle, description, deleteDetails, deleteActions); doc.body.append(deleteDialog);
       const button = element('button', '', 'Biblioteca'); button.type = 'button'; button.id = 'eyf-library-open'; button.onclick = () => void open();
       (doc.querySelector('.brandbar') || doc.body).append(button); render();
       return dialog;

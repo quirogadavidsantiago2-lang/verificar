@@ -30,11 +30,9 @@ replace("goToStep(currentStep === 5 && currentTemplate === 'bolivar' ? 3 : curre
 replace("goToStep(currentStep === 3 && currentTemplate === 'bolivar' ? 5 : currentStep + 1)", "goToStep(currentStep + 1)");
 replace("return currentTemplate !== 'bolivar' || (", "return (");
 
-// Printed previews and artifacts expose only the final three document digits.
-replace("'</td><td>' + escapeHtml(cedula) + '</td></tr>';", "'</td><td>' + escapeHtml(bridgeMaskDocument(cedula)) + '</td></tr>';");
-replace('cedula = r[1];', 'cedula = bridgeMaskDocument(r[1]);');
+// Full document is printed only in the private certificate.
 replace('const participants = rows.map(([name, id]) => [nombresMayusculas.checked ? name.toUpperCase() : name, id]);',
-  'const participants = rows.map(([name, id]) => [nombresMayusculas.checked ? name.toUpperCase() : name, bridgeMaskDocument(id)]);\n'
+  'const participants = rows.map(([name, id]) => [nombresMayusculas.checked ? name.toUpperCase() : name, id]);\n'
     + '    const bridgeBatch = await bridgeBeginEmission(participants);\n'
     + '    if(!bridgeBatch) return;');
 

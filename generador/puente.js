@@ -24,8 +24,9 @@
     const rng = options.randomBytes || ((a) => global.crypto.getRandomValues(a));
     const now = options.now || (() => new Date());
     const pollMs = options.pollMs === undefined ? 15000 : options.pollMs;
-    const pollAttempts = options.pollAttempts === undefined ? 40 : options.pollAttempts;
+    const pollAttempts = options.pollAttempts === undefined ? Number.POSITIVE_INFINITY : options.pollAttempts;
     const states = new WeakMap();
+    const dataBlobs = new Map();
     const apiRoot = `https://api.github.com/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}`;
     let panel, progress, statusNode, tokenInput, compareLink, checkButton, cancelButton, activeWait;
 
@@ -139,7 +140,7 @@
       }
     }
     async function repositoryTree(branch=config.branch) {
-      if(branch!==config.branch&&!/^certificados\/lote-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(branch))throw new Error('Rama de biblioteca no válida.');
+      if(branch!==config.branch&&!/^(certificados\/lote|biblioteca\/eliminar)-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(branch))throw new Error('Rama de biblioteca no válida.');
       const ref = await api('/git/ref/heads/' + encodeURIComponent(branch));
       if (!ref || !ref.object || !/^[a-f0-9]{40}$/i.test(ref.object.sha)) throw new Error('No se pudo identificar main.');
       const commit = await api('/git/commits/' + ref.object.sha);
@@ -156,7 +157,8 @@
         while (cursor < files.length) {
           const file = files[cursor++], lote = file.path.slice(5, -5);
           if (!ID.test(lote) || file.type !== 'blob' || file.mode === '120000') throw new Error('Hay un archivo de lote no válido en el repositorio.');
-          const blob = await api('/git/blobs/' + file.sha);
+          let blob=dataBlobs.get(file.sha);
+          if(!blob){blob=await api('/git/blobs/'+file.sha);if(blob.encoding==='base64'&&typeof blob.content==='string'){if(dataBlobs.size>=2048)dataBlobs.delete(dataBlobs.keys().next().value);dataBlobs.set(file.sha,blob);}}
           if (blob.encoding !== 'base64' || typeof blob.content !== 'string') throw new Error('GitHub no devolvió el lote completo.');
           const data = parse(decode(blob.content));
           if (!object(data) || data.lote !== lote || !object(data.registros)) throw new Error('El formato de un lote existente no es válido.');
@@ -194,8 +196,90 @@
       if(!file||file.type!=='blob'||file.mode==='120000')throw new Error('No se encontró el archivo cifrado.');
       return readLibraryBlob(file.sha);
     }
-    async function listLibrary(){
-      const tree=await repositoryTree();return tree.files.filter(f=>/^biblioteca\/entradas\/[A-Z0-9]{4}\.eyf$/.test(f.path)&&f.type==='blob'&&f.mode!=='120000').map(f=>({path:f.path,sha:f.sha,size:f.size||0}));
+    async function listLibrary({withPublished=false}={}){
+      const tree=await repositoryTree(),entries=tree.files.filter(f=>/^biblioteca\/entradas\/[A-Z0-9]{4}\.eyf$/.test(f.path)&&f.type==='blob'&&f.mode!=='120000').map(f=>({path:f.path,sha:f.sha,size:f.size||0}));
+      return withPublished?{entries,publishedLots:tree.files.filter(f=>/^data\/[A-Z0-9]{4}\.json$/.test(f.path)&&f.type==='blob'&&f.mode==='100644').map(f=>f.path.slice(5,9))}:entries;
+    }
+    let deletingLibrary = false;
+    async function deleteLibrary(meta, {metadataSha, onProgress} = {}) {
+      if(deletingLibrary)throw new Error('Ya hay una eliminación en curso. Espera a que termine.');
+      const lote=meta&&meta.lote, paths=ID.test(lote||'')?Object.values(archivePaths(lote)):[];
+      if(!paths.length||!object(meta.batch)||meta.batch.lote!==lote||!meta.file||meta.file.path!==paths[1]||!/^[a-f0-9]{40}$/i.test(metadataSha||''))
+        throw new Error('Actualiza la biblioteca antes de eliminar este archivo.');
+      const savedToken=token();if(!savedToken)throw new Error('Abre Conexión y conecta GitHub antes de eliminar.');
+      const report=message=>{if(typeof onProgress==='function')onProgress(message);};
+      const authorised=()=>{if(token()!==savedToken)throw new Error('La conexión cambió. Vuelve a conectar GitHub para continuar.');};
+      const shaOK=value=>/^[a-f0-9]{40}$/i.test(value||'');
+      deletingLibrary=true;
+      try {
+        const repo=await api('');if(!repo.permissions||repo.permissions.push!==true)throw new Error('GitHub no concedió permiso para eliminar de esta biblioteca.');
+        report('Comprobando la copia guardada y conservando los registros de verificación…');
+        const initial=await repositoryTree(), dataPath='data/'+lote+'.json', dataFile=initial.files.find(f=>f.path===dataPath);
+        if(!dataFile||dataFile.type!=='blob'||dataFile.mode!=='100644')throw new Error('Solo se pueden quitar copias de lotes ya publicados.');
+        const published=await api('/git/blobs/'+dataFile.sha);
+        if(published.encoding!=='base64'||stable(parse(decode(published.content)))!==stable(meta.batch))throw new Error('La ficha no coincide con el lote publicado. Actualiza la biblioteca.');
+        const selected=initial.files.filter(f=>paths.includes(f.path));
+        if(!selected.length)return {lote,removed:true,alreadyRemoved:true};
+        if(selected.length!==2||selected.some(f=>f.type!=='blob'||f.mode!=='100644')||selected.find(f=>f.path===paths[0]).sha!==metadataSha)
+          throw new Error('La copia cambió o está incompleta. Actualiza la biblioteca antes de eliminar.');
+        const expected=Object.fromEntries(selected.map(f=>[f.path,f.sha]));
+        function remaining(tree){
+          const data=tree.files.find(f=>f.path===dataPath);
+          if(!data||data.sha!==dataFile.sha||data.mode!=='100644'||data.type!=='blob')throw new Error('El registro público cambió. Se bloqueó la eliminación.');
+          const pair=tree.files.filter(f=>paths.includes(f.path));
+          if(!pair.length)return false;
+          if(pair.length!==2||pair.some(f=>f.type!=='blob'||f.mode!=='100644'||expected[f.path]!==f.sha))throw new Error('La copia cambió. No se eliminará otro archivo.');
+          return true;
+        }
+        function exactRemoval(before,after){
+          const leaves=tree=>tree.files.filter(f=>f.type!=='tree').map(f=>({path:f.path,mode:f.mode,type:f.type,sha:f.sha})).sort((a,b)=>a.path.localeCompare(b.path));
+          if(stable(leaves({files:before.files.filter(f=>!paths.includes(f.path))}))!==stable(leaves(after)))throw new Error('La rama contiene cambios ajenos a esta copia. No se eliminará.');
+        }
+        let current=initial, branch, head, baseSha, count=0;
+        async function stage(parent){
+          authorised();
+          const tree=await api('/git/trees',{method:'POST',body:{base_tree:current.treeSha,tree:paths.map(path=>({path,mode:'100644',type:'blob',sha:null}))}});
+          if(!shaOK(tree.sha))throw new Error('GitHub no confirmó la eliminación preparada.');
+          const commit=await api('/git/commits',{method:'POST',body:{message:'Eliminar copia cifrada de biblioteca '+lote,tree:tree.sha,parents:parent?[parent,current.sha]:[current.sha]}});
+          if(!shaOK(commit.sha))throw new Error('GitHub no confirmó la revisión preparada.');
+          if(!branch){
+            for(let i=0;i<4;i++){
+              const candidate='biblioteca/eliminar-'+lote+'-'+randomID();
+              try{await api('/git/refs',{method:'POST',body:{ref:'refs/heads/'+candidate,sha:commit.sha}});branch=candidate;break;}
+              catch(e){if(e.status!==409&&e.status!==422)throw e;}
+            }
+            if(!branch)throw new Error('No se pudo preparar una rama nueva para eliminar. Intenta nuevamente.');
+          }else await api('/git/refs/heads/'+encodeURIComponent(branch),{method:'PATCH',body:{sha:commit.sha,force:false}});
+          head=commit.sha;baseSha=current.sha;
+          const saved=await repositoryTree(branch);if(saved.sha!==head)throw new Error('La rama cambió antes de validarse.');exactRemoval(current,saved);
+        }
+        await stage();
+        for(;;){
+          authorised();current=await repositoryTree();
+          if(!remaining(current))return {lote,removed:true,alreadyRemoved:true};
+          if(current.sha!==baseSha){
+            if(++count>8)throw new Error('Hay otras publicaciones en curso. La copia sigue guardada; vuelve a intentar después.');
+            report('Otra publicación terminó primero. Revalidando la eliminación sin cambiar los certificados…');await stage(head);
+          }
+          const branchTree=await repositoryTree(branch);if(branchTree.sha!==head)throw new Error('La rama cambió. No se eliminará la copia.');exactRemoval(current,branchTree);
+          const comparison=await api('/compare/'+current.sha+'...'+head);
+          if(comparison.status!=='ahead'||comparison.behind_by!==0||!Array.isArray(comparison.files)||comparison.files.length!==2||comparison.files.some(f=>!paths.includes(f.filename)||f.status!=='removed'))
+            throw new Error('La rama incluye cambios ajenos a la copia. Se bloqueó la eliminación.');
+          const checks=await api('/commits/'+head+'/check-runs?per_page=100',{publicRead:true});
+          const validations=(checks.check_runs||[]).filter(c=>c.name==='validar'&&c.head_sha===head&&c.app&&c.app.slug==='github-actions');
+          if(validations.some(c=>c.status==='completed'&&c.conclusion!=='success'))throw new Error('La validación falló. La copia permanece guardada en la biblioteca.');
+          if(validations.length&&validations.every(c=>c.status==='completed'&&c.conclusion==='success')){
+            const latest=await repositoryTree();if(latest.sha!==current.sha)continue;
+            authorised();report('Validación aprobada. Quitando únicamente la copia cifrada de Biblioteca…');
+            try{await api('/git/refs/heads/main',{method:'PATCH',body:{sha:head,force:false}});}
+            catch(e){if(e.status===409||e.status===422){if(++count>8)throw new Error('GitHub no permitió completar la eliminación. La copia sigue guardada; vuelve a intentar.');await new Promise(r=>global.setTimeout(r,pollMs>0?pollMs:20));continue;}throw e;}
+            const confirmed=await repositoryTree();if(remaining(confirmed))throw new Error('GitHub no confirmó la eliminación. Actualiza la biblioteca antes de intentar de nuevo.');
+            return {lote,removed:true};
+          }
+          report('Validando la eliminación. Mantén esta pestaña abierta; los certificados seguirán verificables.');
+          await new Promise(r=>global.setTimeout(r,pollMs>0?pollMs:20));
+        }
+      }finally{deletingLibrary=false;}
     }
     async function listPendingLibrary(){
       const main=await repositoryTree(),published=new Set(main.files.filter(f=>/^data\/[A-Z0-9]{4}\.json$/.test(f.path)).map(f=>f.path.slice(5,9))),branches=[];
@@ -354,7 +438,7 @@
         return false;
       }
       if (stable(onMain) !== expected) throw new Error('El código del lote aparece en main con otro contenido. Genera un lote nuevo.');
-      const state=states.get(batch);
+      const state=states.get(batch);state.onMain=true;
       if(state.archivePaths){
         const mainTree=await repositoryTree();if(cancelled())return false;
         if(Object.entries(state.archiveShas).some(([path,sha])=>!mainTree.files.some(f=>f.path===path&&f.sha===sha&&f.type==='blob'&&f.mode==='100644')))
@@ -398,10 +482,10 @@
             else if (/conectar con GitHub/.test(e.message)) status(e.message, 'error');
             else { finish(e); return; }
           } finally { checking = false; if (!finished) checkButton.disabled = false; }
-          if (!finished && ++count < pollAttempts && pollMs > 0) timer = setTimeout(check, pollMs);
+          if (!finished && ++count < pollAttempts && pollMs > 0) timer = setTimeout(check, state.onMain ? Math.min(pollMs,5000) : pollMs);
           else if (!finished) status(statusNode.textContent + ' Usa «Comprobar publicación» cuando hayas terminado; puedes cancelar sin descargar nada.');
         }
-        activeWait = { batch, finish }; checkButton.hidden = false; checkButton.disabled = false; cancelButton.hidden = false; progress.hidden = false;
+        activeWait = { batch, finish }; checkButton.hidden = true; checkButton.disabled = false; cancelButton.hidden = true; progress.hidden = false;
         checkButton.onclick = () => { clearTimeout(timer); count = 0; void check(); };
         cancelButton.onclick = onAbort;
         if (signal) signal.addEventListener('abort', onAbort, { once: true });
@@ -430,14 +514,14 @@
       statusNode = doc.createElement('p'); statusNode.id = 'certbridge-status'; statusNode.setAttribute('role', 'status'); statusNode.setAttribute('aria-live', 'polite'); progress.append(statusNode);
       compareLink = doc.createElement('a'); compareLink.id = 'certbridge-open-pr'; compareLink.textContent = 'Abrir Pull Request en GitHub'; compareLink.target = '_blank'; compareLink.rel = 'noopener noreferrer'; compareLink.hidden = true; compareLink.style.cssText = 'margin:12px;'; progress.append(compareLink);
       checkButton = doc.createElement('button'); checkButton.id = 'certbridge-check'; checkButton.type = 'button'; checkButton.textContent = 'Comprobar publicación'; checkButton.disabled = true; checkButton.hidden=true; progress.append(checkButton);
-      cancelButton = doc.createElement('button'); cancelButton.id = 'certbridge-cancel'; cancelButton.type = 'button'; cancelButton.textContent = 'Cancelar espera'; cancelButton.hidden = true; progress.append(cancelButton);
+      cancelButton = doc.createElement('button'); cancelButton.id = 'certbridge-cancel'; cancelButton.type = 'button'; cancelButton.textContent = 'Cancelar espera'; cancelButton.hidden = true; 
       const toolbar=doc.querySelector('.brandbar')||doc.body;toolbar.append(settings);
       const generate=doc.getElementById('genBtn');if(generate)generate.insertAdjacentElement('afterend',statusNode);
       const wrap=doc.querySelector('.wrap');if(wrap)wrap.insertAdjacentElement('afterend',progress);else doc.body.append(progress);
       doc.body.append(panel); status('');
       return panel;
     }
-    return Object.freeze({ CONFIG: config, mount, setToken, clearToken, suggestNextRgi, prepare, publish, waitForPublication, checkPublicationNow, cancel,stageArchive,listLibrary,listPendingLibrary,readLibraryBlob,readLibraryFile,resumeArchived });
+    return Object.freeze({ CONFIG: config, mount, setToken, clearToken, suggestNextRgi, prepare, publish, waitForPublication, checkPublicationNow, cancel,stageArchive,listLibrary,listPendingLibrary,readLibraryBlob,readLibraryFile,resumeArchived,deleteLibrary });
   }
   const client = create();
   global.CertBridge = Object.freeze({ ...client, create, TOKEN_KEY });
