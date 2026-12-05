@@ -24,7 +24,7 @@
     const rng = options.randomBytes || ((a) => global.crypto.getRandomValues(a));
     const now = options.now || (() => new Date());
     const pollMs = options.pollMs === undefined ? 15000 : options.pollMs;
-    const pollAttempts = options.pollAttempts === undefined ? 40 : options.pollAttempts;
+    const pollAttempts = options.pollAttempts === undefined ? Number.POSITIVE_INFINITY : options.pollAttempts;
     const states = new WeakMap();
     const dataBlobs = new Map();
     const apiRoot = `https://api.github.com/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}`;
@@ -403,7 +403,7 @@
           if (!finished && ++count < pollAttempts && pollMs > 0) timer = setTimeout(check, state.onMain ? Math.min(pollMs,5000) : pollMs);
           else if (!finished) status(statusNode.textContent + ' Usa «Comprobar publicación» cuando hayas terminado; puedes cancelar sin descargar nada.');
         }
-        activeWait = { batch, finish }; checkButton.hidden = false; checkButton.disabled = false; cancelButton.hidden = true; progress.hidden = false;
+        activeWait = { batch, finish }; checkButton.hidden = true; checkButton.disabled = false; cancelButton.hidden = true; progress.hidden = false;
         checkButton.onclick = () => { clearTimeout(timer); count = 0; void check(); };
         cancelButton.onclick = onAbort;
         if (signal) signal.addEventListener('abort', onAbort, { once: true });
