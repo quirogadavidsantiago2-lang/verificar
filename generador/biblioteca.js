@@ -278,7 +278,7 @@
       statusNode = element('p'); statusNode.id = 'eyf-library-status'; statusNode.setAttribute('role', 'status'); statusNode.setAttribute('aria-live', 'polite'); dialog.append(statusNode);
       waitingControls = element('div'); waitingControls.id = 'eyf-library-wait'; waitingControls.hidden = true; waitingControls.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px;';
       checkWait = element('button', '', 'Comprobar ahora'); checkWait.type = 'button'; checkWait.id = 'eyf-library-check';
-      cancelWait = element('button', '', 'Cancelar espera'); cancelWait.type = 'button'; cancelWait.id = 'eyf-library-cancel'; waitingControls.append(checkWait, cancelWait); dialog.append(waitingControls);
+      cancelWait = element('button', '', 'Cancelar espera'); cancelWait.type = 'button'; cancelWait.id = 'eyf-library-cancel'; waitingControls.append(checkWait); dialog.append(waitingControls);
       results = element('div'); results.id = 'eyf-library-results'; dialog.append(results);
       dialog.append(element('p', 'eyf-library-safety', 'Solo se muestran archivos que tu clave puede abrir. La descarga comprueba la publicación y la integridad del original. Bloquear vuelve a solicitar tu clave y elimina el acceso de esta página.'));
       doc.body.append(dialog);
