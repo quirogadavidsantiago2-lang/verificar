@@ -12,6 +12,14 @@ Abre [el generador](https://quirogadavidsantiago2-lang.github.io/verificar/gener
 
 El ajuste manual de Rgi está en **Ajuste avanzado de numeración**. Conserva el aviso local de números usados y la comprobación de duplicados del repositorio. Dos equipos pueden sugerir el mismo número simultáneamente; la publicación vuelve a comprobarlo y bloquea el segundo lote si quedó repetido.
 
+## Eliminar archivos guardados
+
+En una emisión ya publicada, pulsa **Eliminar** en Biblioteca y confirma **Eliminar copia**. Se crea una rama para retirar únicamente los dos archivos cifrados de ese lote: `biblioteca/entradas/LOTE.eyf` y `biblioteca/archivos/LOTE.eyf`. La operación espera la validación y la confirmación de la publicación antes de retirar la tarjeta de la biblioteca.
+
+El JSON `data/LOTE.json` debe conservar exactamente su contenido y tipo. Los certificados y sus QR siguen siendo verificables; sus códigos y Rgi no se liberan ni se reutilizan. La guardia rechaza borrar una sola parte, modificar o renombrar un archivo existente, añadir rutas ajenas a la biblioteca o editar un lote anterior.
+
+Eliminar la copia retira esos archivos de la versión actual del sitio. **GitHub conserva las versiones anteriores en el historial**: esta función no borra ese historial ni garantiza reducir el tamaño total del repositorio. Conviene descargar antes cualquier archivo que necesites conservar.
+
 ## Protección y límites
 
 - `biblioteca/entradas/LOTE.eyf` contiene la ficha cifrada; `biblioteca/archivos/LOTE.eyf`, el archivo cifrado. AES-GCM autentica ambos. Se verifica tamaño y SHA-256 antes de descargar el archivo recuperado.

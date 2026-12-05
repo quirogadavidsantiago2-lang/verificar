@@ -59,7 +59,7 @@ test('guardia inmutable: adición sí; edición, borrado, tipo y refs inválidas
   function check(base, head = 'HEAD') { return spawnSync(shell, [guard.replaceAll('\\', '/'), base, head], { cwd: root, encoding: 'utf8' }); }
   git('init'); git('config', 'user.name', 'Fixture'); git('config', 'user.email', 'fixture@example.invalid'); git('config', 'core.autocrlf', 'false');
   put(data, 'TEST'); const base = commit();
-  put(data, 'OTRO', { ...row, r: 'Rgi.900002' }); commit(); assert.equal(check(base).status, 0);
+  put(data, 'OTRO', { ...row, r: 'Rgi.900002' }); commit(); const added = check(base); assert.equal(added.status, 0, added.stdout + added.stderr);
   put(data, 'TEST', { ...row, n: 'Cambio' }); commit(); assert.equal(check(base).status, 1);
   git('reset', '--hard', base); rmSync(join(data, 'TEST.json')); commit(); assert.equal(check(base).status, 1);
   git('reset', '--hard', base);
