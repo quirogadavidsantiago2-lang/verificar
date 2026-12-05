@@ -401,7 +401,7 @@
           if (!finished && ++count < pollAttempts && pollMs > 0) timer = setTimeout(check, pollMs);
           else if (!finished) status(statusNode.textContent + ' Usa «Comprobar publicación» cuando hayas terminado; puedes cancelar sin descargar nada.');
         }
-        activeWait = { batch, finish }; checkButton.hidden = false; checkButton.disabled = false; cancelButton.hidden = false; progress.hidden = false;
+        activeWait = { batch, finish }; checkButton.hidden = false; checkButton.disabled = false; cancelButton.hidden = true; progress.hidden = false;
         checkButton.onclick = () => { clearTimeout(timer); count = 0; void check(); };
         cancelButton.onclick = onAbort;
         if (signal) signal.addEventListener('abort', onAbort, { once: true });
@@ -430,7 +430,7 @@
       statusNode = doc.createElement('p'); statusNode.id = 'certbridge-status'; statusNode.setAttribute('role', 'status'); statusNode.setAttribute('aria-live', 'polite'); progress.append(statusNode);
       compareLink = doc.createElement('a'); compareLink.id = 'certbridge-open-pr'; compareLink.textContent = 'Abrir Pull Request en GitHub'; compareLink.target = '_blank'; compareLink.rel = 'noopener noreferrer'; compareLink.hidden = true; compareLink.style.cssText = 'margin:12px;'; progress.append(compareLink);
       checkButton = doc.createElement('button'); checkButton.id = 'certbridge-check'; checkButton.type = 'button'; checkButton.textContent = 'Comprobar publicación'; checkButton.disabled = true; checkButton.hidden=true; progress.append(checkButton);
-      cancelButton = doc.createElement('button'); cancelButton.id = 'certbridge-cancel'; cancelButton.type = 'button'; cancelButton.textContent = 'Cancelar espera'; cancelButton.hidden = true; progress.append(cancelButton);
+      cancelButton = doc.createElement('button'); cancelButton.id = 'certbridge-cancel'; cancelButton.type = 'button'; cancelButton.textContent = 'Cancelar espera'; cancelButton.hidden = true; 
       const toolbar=doc.querySelector('.brandbar')||doc.body;toolbar.append(settings);
       const generate=doc.getElementById('genBtn');if(generate)generate.insertAdjacentElement('afterend',statusNode);
       const wrap=doc.querySelector('.wrap');if(wrap)wrap.insertAdjacentElement('afterend',progress);else doc.body.append(progress);

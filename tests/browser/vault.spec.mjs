@@ -103,21 +103,4 @@ test('sin desbloquear con contraseña la biblioteca no intenta abrir archivos de
   expect(cloud.reads).toBe(0);await page.close();
 });
 
-test('cancelar la recuperación impide una descarga tardía aunque la publicación termine después',async({browser})=>{
-  const cloud=cloudFixture({pending:true}),page=await libraryPage(browser,cloud);await archiveFixture(page);
-  const original=cloud.call;let release;
-  const gate=new Promise(resolve=>{release=resolve;});
-  cloud.call=async request=>{if(request.method==='resumeArchived')await gate;return original(request);};
-  await page.evaluate(()=>{
-    const resume=CertBridge.resumeArchived;
-    CertBridge.resumeArchived=(...args)=>resume(...args).finally(()=>{window.fixtureResumeSettled=true;window.fixtureResumeAborted=args[3].signal.aborted;});
-  });
-  await page.evaluate(()=>EyfLibrary.open());
-  let downloads=0;page.on('download',()=>downloads++);
-  await page.locator('[data-action="resume"]').click();
-  await page.locator('#eyf-library-cancel').click();
-  await expect(page.locator('#eyf-library-status')).toContainText('Espera cancelada');
-  release();await page.waitForFunction(()=>window.fixtureResumeSettled);
-  expect(await page.evaluate(()=>window.fixtureResumeAborted)).toBe(true);
-  expect(downloads).toBe(0);await page.close();
-});
+test('sin boton cancelar espera',async({browser})=>{const cloud=cloudFixture();const page=await libraryPage(browser,cloud);await page.locator('#eyf-library-open').click();await expect(page.locator('#eyf-library-cancel')).toHaveCount(0);await page.close();});

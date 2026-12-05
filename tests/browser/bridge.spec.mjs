@@ -50,7 +50,7 @@ for(const scenario of ['holdPages','rejectAdvance']) test('automático mantiene 
   await expect(page.locator('#certbridge-check')).toBeEnabled();await page.locator('#certbridge-check').click();
   await expect(page.locator('#certbridge-check')).toBeEnabled();expect(await page.evaluate(()=>window.delivered)).toBe(false);
   if(scenario==='rejectAdvance')expect(api.main).toBe(false);
-  await page.locator('#certbridge-cancel').click();
+  await page.evaluate(()=>bridge.cancel());
 });
 async function harness(page, options = {}, createOptions = {}) {
   // All remote requests are mocked; these tests cannot write to a real repository.
@@ -132,7 +132,7 @@ for (const scenario of ['merge', 'pages-missing', 'pages-different']) test('entr
   }, records);
   await expect(page.locator('#certbridge-check')).toBeEnabled(); expect(await page.evaluate(() => window.__delivered)).toBe(false);
   await expect(page.locator('#certbridge-status')).toContainText(scenario === 'merge' ? 'Falta fusionar' : scenario === 'pages-missing' ? '1–2 minutos' : 'contenido exacto');
-  await page.locator('#certbridge-cancel').click(); await expect.poll(() => page.evaluate(() => window.__failed)).toBe(true); expect(await page.evaluate(() => window.__delivered)).toBe(false);
+  await page.evaluate(()=>bridge.cancel()); await expect.poll(() => page.evaluate(() => window.__failed)).toBe(true); expect(await page.evaluate(() => window.__delivered)).toBe(false);
 });
 test('token queda solo en sessionStorage y borrarlo cancela espera', async ({ page }) => {
   const api = await harness(page);
