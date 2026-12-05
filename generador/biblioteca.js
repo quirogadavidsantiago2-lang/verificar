@@ -13,6 +13,7 @@
   #eyf-library-dialog button{width:auto!important;min-height:39px;padding:8px 14px!important;border:1px solid #cbd8e0!important;border-radius:9px!important;background:#fff!important;color:#163246!important;font:600 12px EyfSans,system-ui!important;cursor:pointer;box-shadow:none!important}
   #eyf-library-dialog button:disabled{opacity:.5;cursor:wait}#eyf-library-dialog button[data-action=download],#eyf-library-dialog button[data-action=resume]{background:#102e42!important;border-color:#102e42!important;color:white!important}
   #eyf-library-dialog button[data-action=delete]{color:#b42318!important;border-color:#edcfcc!important;background:#fff!important;font-size:11px!important;padding:7px 10px!important}.eyf-library-file-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+  #eyf-library-count{font-size:12px;font-weight:600;color:#476273;margin:0 0 14px}.eyf-library-filename{font-size:11px!important;color:#476273!important;padding-top:4px;overflow-wrap:anywhere}.eyf-library-certificates{margin-top:15px;padding-top:13px;border-top:1px solid #e4ebef}.eyf-library-certificates summary{color:#35576b;font:600 12px/1.5 EyfSans,system-ui;cursor:pointer}.eyf-library-certificate-list{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:10px}.eyf-library-certificate{min-width:0;display:grid;gap:8px;padding:12px;border:1px solid #dfe8ed;border-radius:10px;background:#f8fafb}.eyf-library-certificate strong{font-size:12px;line-height:1.5;color:#163246;overflow-wrap:anywhere}.eyf-library-certificate-data{display:flex;gap:8px 12px;flex-wrap:wrap;font-size:11px;color:#657987}.eyf-library-certificate-actions{display:flex;align-items:center;gap:9px 12px;flex-wrap:wrap}.eyf-library-code{font:600 12px/1.4 ui-monospace,Consolas,monospace;color:#163246;background:#eaf0f3;padding:5px 7px;border-radius:5px;user-select:all;white-space:nowrap}#eyf-library-dialog button[data-action=copy]{font-size:11px!important;min-height:32px;padding:6px 8px!important}.eyf-library-verify{color:#35576b;font-size:11px;font-weight:600;text-decoration:underline;text-underline-offset:3px}.eyf-library-verify-note{color:#657987;font-size:11px;line-height:1.5}.eyf-library-certificates summary:focus-visible,.eyf-library-verify:focus-visible{outline:3px solid #789cac;outline-offset:3px}
   .eyf-library-toolbar{display:grid;grid-template-columns:minmax(220px,1fr) 180px auto;gap:12px;align-items:end;margin-bottom:16px}.eyf-library-field label{display:block;font-size:12px;font-weight:600;margin-bottom:6px}.eyf-library-field input,.eyf-library-field select{width:100%;height:42px;margin:0!important;border:1px solid #cbd8e0!important;border-radius:9px!important;padding:9px 12px!important;background:#fff!important;color:#163246!important;font:14px EyfSans,system-ui!important}
   #eyf-library-status{font-size:13px;color:#657987;margin:8px 0 16px;min-height:20px}#eyf-library-status[data-kind=error]{color:#b42318}#eyf-library-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}#eyf-library-wait[hidden]{display:none!important}
   .eyf-library-card{border:1px solid #dde6eb;background:#fff;border-radius:14px;padding:20px;min-width:0}.eyf-library-card h3{margin:10px 0 7px;color:#102e42;font:600 17px/1.35 EyfSans,system-ui;overflow-wrap:anywhere}.eyf-library-badge{display:inline-flex;padding:4px 8px;background:#e8f3ec;color:#276346;border-radius:5px;font-size:10px;font-weight:600;letter-spacing:.4px;text-transform:uppercase}.eyf-library-badge[data-pending=true]{background:#fff1d8;color:#805b17}.eyf-library-card p{font-size:12px;color:#657987;margin:6px 0;overflow-wrap:anywhere}.eyf-library-names{color:#35576b!important;line-height:1.6}.eyf-library-card footer{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid #e4ebef;padding-top:14px;margin-top:14px}.eyf-library-card footer span{font-size:11px;color:#657987}.eyf-library-empty{grid-column:1/-1;text-align:center;padding:45px 20px;border:1px dashed #bacbd5;border-radius:14px;color:#657987;background:#fff}.eyf-library-empty strong{display:block;color:#163246;font-size:17px;margin-bottom:7px}.eyf-library-safety{font-size:11px;color:#657987;border-top:1px solid #dce6eb;margin:22px 0 0;padding-top:14px}
@@ -26,7 +27,7 @@
     const bridge = () => options.bridge || global.CertBridge;
     const cryptoProvider = () => options.crypto || global.EyfVaultCrypto;
     const idb = options.indexedDB === undefined ? global.indexedDB : options.indexedDB;
-    let dialog, results, statusNode, searchInput, filterInput, refreshButton, waitingControls, cancelWait, checkWait, deleteDialog, deleteDetails, deleteConfirm, deleteCancel;
+    let dialog, results, countNode, statusNode, searchInput, filterInput, refreshButton, waitingControls, cancelWait, checkWait, deleteDialog, deleteDetails, deleteConfirm, deleteCancel;
     let entries = [], refreshTicket = 0, databasePromise, activeOperation = null;
     const deletedLots = new Set();
 
@@ -217,6 +218,51 @@
       const value = new Date(date);
       return Number.isNaN(value.getTime()) ? 'Fecha no disponible' : new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium' }).format(value);
     }
+    function verificationURL(code) {
+      try {
+        const client = requireBridge(), value = client.CONFIG && client.CONFIG.baseURL;
+        if (typeof value !== 'string' || !/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code)) return null;
+        const url = new global.URL(value);
+        if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname))) return null;
+        if (url.username || url.password || url.search || url.hash || !url.pathname.endsWith('/')) return null;
+        url.searchParams.set('c', code); return url.href;
+      } catch (_) { return null; }
+    }
+    async function copyCode(code) {
+      if (activeOperation) return;
+      operation('copy');
+      try {
+        requireCrypto();
+        if (!/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code) || !global.navigator.clipboard || typeof global.navigator.clipboard.writeText !== 'function') throw new Error('Portapapeles no disponible.');
+        await global.navigator.clipboard.writeText(code);
+        setStatus('Código ' + code + ' copiado.');
+      } catch (_) { setStatus('No se pudo copiar automáticamente. Selecciona el código visible ' + code + ' y cópialo manualmente.', 'error'); }
+      finally { operation(null); }
+    }
+    function certificateDetails(entry) {
+      const meta = entry.meta, records = Object.entries(meta.batch.registros), details = element('details', 'eyf-library-certificates');
+      details.append(element('summary', '', 'Ver ' + records.length + (records.length === 1 ? ' certificado' : ' certificados')));
+      if (entry.pending) details.append(element('p', 'eyf-library-verify-note', 'La verificación estará disponible cuando termine la publicación.'));
+      const list = element('ul', 'eyf-library-certificate-list'); let rendered = false; details.append(list);
+      details.addEventListener('toggle', () => {
+        if (!details.open || rendered || !details.isConnected) return;
+        rendered = true;
+        for (const [id, row] of records) {
+          const code = meta.lote + '-' + id, item = element('li', 'eyf-library-certificate'); item.dataset.code = code;
+          item.append(element('strong', '', row.n));
+          const data = element('div', 'eyf-library-certificate-data'); data.append(element('span', '', 'Documento ' + row.d), element('span', '', row.r || 'Sin Rgi'));
+          const actions = element('div', 'eyf-library-certificate-actions'); actions.append(element('code', 'eyf-library-code', code));
+          const copy = element('button', '', 'Copiar código'); copy.type = 'button'; copy.dataset.action = 'copy'; copy.disabled = !!activeOperation; copy.setAttribute('aria-label', 'Copiar código ' + code); copy.onclick = () => void copyCode(code); actions.append(copy);
+          if (entry.pending === false) {
+            const url = verificationURL(code);
+            if (url) { const link = element('a', 'eyf-library-verify', 'Abrir verificación'); link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.setAttribute('aria-label', 'Abrir verificación del código ' + code); actions.append(link); }
+            else actions.append(element('span', 'eyf-library-verify-note', 'Verificación no disponible: revisa la URL del verificador.'));
+          }
+          item.append(data, actions); list.append(item);
+        }
+      });
+      return details;
+    }
     async function download(entry, button) {
       if (activeOperation) return;
       let client, provider;
@@ -285,14 +331,15 @@
     }
     function render() {
       results.replaceChildren();
-      const visible = entries.filter(matches);
+      const matchesEntries = entries.filter(matches), visible = matchesEntries.slice(0, 200), count = visible.reduce((sum, entry) => sum + Object.keys(entry.meta.batch.registros).length, 0);
+      if (countNode) countNode.textContent = visible.length + (visible.length === 1 ? ' emisión' : ' emisiones') + ' · ' + count + (count === 1 ? ' certificado' : ' certificados') + (matchesEntries.length > visible.length ? ' · Se muestran las primeras 200 emisiones; filtra para encontrar las demás.' : '');
       if (!visible.length) {
         const empty = element('div', 'eyf-library-empty');
         empty.append(element('strong', '', entries.length ? 'No encontramos coincidencias' : 'Tu biblioteca comienza con la próxima emisión'),
           element('span', '', entries.length ? 'Prueba con un nombre, curso, fecha, código o Rgi diferente.' : 'Los próximos certificados se guardarán cifrados aquí. Las emisiones anteriores sin archivo archivado no aparecen todavía.'));
         results.append(empty); return;
       }
-      for (const entry of visible.slice(0, 200)) {
+      for (const entry of visible) {
         const meta = entry.meta, card = element('article', 'eyf-library-card'); card.dataset.lote = meta.lote;
         const badge = element('span', 'eyf-library-badge', entry.pending ? 'Pendiente de publicación' : 'Guardado en línea'); badge.dataset.pending = String(entry.pending);
         card.append(badge, element('h3', '', meta.course || 'Certificados de formación'));
@@ -300,6 +347,7 @@
         card.append(element('p', '', formatDate(meta.creado) + ' · Lote ' + meta.lote + ' · ' + rows.length + (rows.length === 1 ? ' certificado' : ' certificados')));
         const namesText = names.slice(0, 4).join(' · ') + (names.length > 4 ? ' · +' + (names.length - 4) + ' personas' : '');
         card.append(element('p', 'eyf-library-names', namesText));
+        card.append(element('p', 'eyf-library-filename', 'Archivo: ' + safeName(meta.file.name)), certificateDetails(entry));
         const footer = element('footer'), fileType = /\.pdf$/i.test(meta.file.name) ? 'PDF' : 'PowerPoint';
         footer.append(element('span', '', fileType + ' · ' + Math.max(1, Math.round(meta.file.size / 1024)) + ' KB'));
         const button = element('button', '', entry.pending ? 'Continuar y descargar' : 'Descargar ' + (fileType === 'PDF' ? 'PDF' : 'PowerPoint'));
@@ -335,6 +383,7 @@
       waitingControls = element('div'); waitingControls.id = 'eyf-library-wait'; waitingControls.hidden = true; waitingControls.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px;';
       checkWait = element('button', '', 'Comprobar ahora'); checkWait.type = 'button'; checkWait.id = 'eyf-library-check';
       cancelWait = element('button', '', 'Cancelar espera'); cancelWait.type = 'button'; cancelWait.id = 'eyf-library-cancel'; waitingControls.append(checkWait); dialog.append(waitingControls);
+      countNode = element('p'); countNode.id = 'eyf-library-count'; countNode.setAttribute('role', 'status'); countNode.setAttribute('aria-live', 'polite'); countNode.setAttribute('aria-atomic', 'true'); dialog.append(countNode);
       results = element('div'); results.id = 'eyf-library-results'; dialog.append(results);
       dialog.append(element('p', 'eyf-library-safety', 'Solo se muestran archivos que tu clave puede abrir. La descarga comprueba la publicación y la integridad del original. Bloquear vuelve a solicitar tu clave y elimina el acceso de esta página.'));
       doc.body.append(dialog);
