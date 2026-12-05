@@ -29,7 +29,7 @@ test('automático: diez registros publicados tras CI, sin PR manual y con diez Q
   },ten);
   await expect.poll(()=>api.main).toBe(true);
   expect(await page.evaluate(()=>window.delivered)).toBe(false);
-  await expect(page.locator('#certbridge-check')).toBeEnabled(); await page.locator('#certbridge-check').click();
+  await expect(page.locator('#certbridge-check')).toBeEnabled(); await page.evaluate(()=>bridge.checkPublicationNow());
   await expect.poll(()=>page.evaluate(()=>window.delivered)).toBe(true);
   expect(Object.keys(api.batches[0].registros)).toHaveLength(10);validateBatch(api.batches[0]);
   for(const code of await page.evaluate(()=>batch.codes)) expect(pngDataURLCode(code.qrDataUrl)).toBe(code.url);
@@ -47,7 +47,7 @@ for(const scenario of ['holdPages','rejectAdvance']) test('automático mantiene 
   const api=await harness(page,{automaticMerge:true,[scenario]:true},{config:{publicationMode:'automatic'}});
   await page.evaluate(async people=>{const batch=await bridge.prepare(people);await bridge.publish(batch);window.delivered=false;bridge.waitForPublication(batch).then(()=>window.delivered=true,()=>{});},records);
   await expect.poll(()=>api.writes.filter(w=>w.method==='PATCH').length).toBe(1);
-  await expect(page.locator('#certbridge-check')).toBeEnabled();await page.locator('#certbridge-check').click();
+  await expect(page.locator('#certbridge-check')).toBeEnabled();await page.evaluate(()=>bridge.checkPublicationNow());
   await expect(page.locator('#certbridge-check')).toBeEnabled();expect(await page.evaluate(()=>window.delivered)).toBe(false);
   if(scenario==='rejectAdvance')expect(api.main).toBe(false);
   await page.evaluate(()=>bridge.cancel());
@@ -170,3 +170,5 @@ test('fuente de aleatoriedad inutilizable falla y no escribe', async ({ page }) 
   }, records);
   expect(message).not.toBe('unexpected success'); expect(api.writes).toEqual([]);
 });
+
+test('publicacion automatica sin pulsar comprobar',async({page})=>{const api=await harness(page,{automaticMerge:true},{pollMs:20,pollAttempts:8,config:{publicationMode:'automatic'}});await page.evaluate(async people=>{const batch=await bridge.prepare(people);await bridge.publish(batch);await bridge.waitForPublication(batch);},records);expect(api.main).toBe(true);await expect(page.locator('#certbridge-check')).toBeHidden();});

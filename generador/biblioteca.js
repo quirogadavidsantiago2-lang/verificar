@@ -210,7 +210,7 @@
       let cancelled = false, rejectCancellation;
       const cancellation = new Promise((_, reject) => { rejectCancellation = reject; });
       waitingControls.hidden = false;
-      checkWait.hidden = typeof client.checkPublicationNow !== 'function';
+      checkWait.hidden = true;
       checkWait.onclick = () => { if (typeof client.checkPublicationNow === 'function') client.checkPublicationNow(); };
       cancelWait.onclick = () => { cancelled = true; controller.abort(); if (typeof client.cancel === 'function') client.cancel(); rejectCancellation(new Error('Espera cancelada. No se descargaron archivos; puedes continuar el lote desde la biblioteca.')); };
       try {

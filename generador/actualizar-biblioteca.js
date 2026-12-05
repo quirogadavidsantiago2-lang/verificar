@@ -2,6 +2,7 @@
 (function(global){
   'use strict';
   function transform(input){
+    input=input.replaceAll('cedula = bridgeMaskDocument(r[1]);','cedula = r[1];').replaceAll('name, bridgeMaskDocument(id)]);','name, id]);').replaceAll('escapeHtml(bridgeMaskDocument(cedula))','escapeHtml(cedula)');
     if(input.includes('data-eyf-library-upgrade'))return input;
     if(input.includes('data-certbridge-build="generador/biblioteca.js"')&&input.includes('async function bridgeFinishEmission('))return input;
     let html=input;
