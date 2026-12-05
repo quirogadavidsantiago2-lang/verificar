@@ -26,6 +26,7 @@
     const pollMs = options.pollMs === undefined ? 15000 : options.pollMs;
     const pollAttempts = options.pollAttempts === undefined ? 40 : options.pollAttempts;
     const states = new WeakMap();
+    const dataBlobs = new Map();
     const apiRoot = `https://api.github.com/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}`;
     let panel, progress, statusNode, tokenInput, compareLink, checkButton, cancelButton, activeWait;
 
@@ -156,7 +157,8 @@
         while (cursor < files.length) {
           const file = files[cursor++], lote = file.path.slice(5, -5);
           if (!ID.test(lote) || file.type !== 'blob' || file.mode === '120000') throw new Error('Hay un archivo de lote no válido en el repositorio.');
-          const blob = await api('/git/blobs/' + file.sha);
+          let blob=dataBlobs.get(file.sha);
+          if(!blob){blob=await api('/git/blobs/'+file.sha);if(blob.encoding==='base64'&&typeof blob.content==='string'){if(dataBlobs.size>=2048)dataBlobs.delete(dataBlobs.keys().next().value);dataBlobs.set(file.sha,blob);}}
           if (blob.encoding !== 'base64' || typeof blob.content !== 'string') throw new Error('GitHub no devolvió el lote completo.');
           const data = parse(decode(blob.content));
           if (!object(data) || data.lote !== lote || !object(data.registros)) throw new Error('El formato de un lote existente no es válido.');
@@ -354,7 +356,7 @@
         return false;
       }
       if (stable(onMain) !== expected) throw new Error('El código del lote aparece en main con otro contenido. Genera un lote nuevo.');
-      const state=states.get(batch);
+      const state=states.get(batch);state.onMain=true;
       if(state.archivePaths){
         const mainTree=await repositoryTree();if(cancelled())return false;
         if(Object.entries(state.archiveShas).some(([path,sha])=>!mainTree.files.some(f=>f.path===path&&f.sha===sha&&f.type==='blob'&&f.mode==='100644')))
@@ -398,7 +400,7 @@
             else if (/conectar con GitHub/.test(e.message)) status(e.message, 'error');
             else { finish(e); return; }
           } finally { checking = false; if (!finished) checkButton.disabled = false; }
-          if (!finished && ++count < pollAttempts && pollMs > 0) timer = setTimeout(check, pollMs);
+          if (!finished && ++count < pollAttempts && pollMs > 0) timer = setTimeout(check, state.onMain ? Math.min(pollMs,5000) : pollMs);
           else if (!finished) status(statusNode.textContent + ' Usa «Comprobar publicación» cuando hayas terminado; puedes cancelar sin descargar nada.');
         }
         activeWait = { batch, finish }; checkButton.hidden = false; checkButton.disabled = false; cancelButton.hidden = true; progress.hidden = false;
