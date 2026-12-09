@@ -12,6 +12,7 @@
     red: ['error', 'No pudimos consultar el certificado', 'Parece un problema de conexión. Revisa tu internet e inténtalo de nuevo.'],
     datos: ['error', 'No pudimos leer el registro', 'El archivo del lote tiene un problema. Inténtalo más tarde o avisa a E&F Grupo Empresarial.'],
     clave: ['aviso', 'No pudimos abrir el certificado protegido', 'Usa el enlace completo de su código QR. La clave falta, es incorrecta o el registro protegido está dañado.'],
+    enlace: ['aviso', 'Necesitas el enlace completo', 'Este certificado protege los datos de su titular. Escanea el QR original o pega su enlace completo. El código impreso por sí solo no permite consultarlo.'],
     anulaciones: ['error', 'No pudimos comprobar el estado del certificado', 'El registro de anulaciones no está disponible o tiene un problema. No podemos confirmar la validez del certificado. Vuelve a intentarlo más tarde.'],
     anulado: ['aviso', 'Certificado anulado', 'Este certificado fue anulado por E&F Grupo Empresarial y no debe aceptarse como válido.'],
     test: ['aviso', 'Certificado de prueba — sin validez', 'El lote TEST está reservado para pruebas. Este código no acredita una formación ni debe aceptarse como certificado válido.']
@@ -142,6 +143,22 @@
     try { r = await fetch('data/' + lote + (protegido ? '.v2.json' : '.json'), fetchOptions); }
     catch (e) { return yo === ticket && error(navigator.onLine === false ? 'offline' : 'red', codigo); }
     if (yo !== ticket) return;
+    if (r.status === 404 && !protegido) {
+      // El índice es pequeño y no contiene datos personales. Un código v2 sin su
+      // enlace completo necesita el QR, no debe declararse inexistente o válido.
+      try {
+        const indexResponse=await fetch('data/'+lote+'.indice.json',fetchOptions);
+        if(yo!==ticket)return;
+        if(indexResponse.status===404)return error('noencontrado',codigo);
+        if(!indexResponse.ok)return error('red',codigo);
+        let index;try{index=await indexResponse.json();}catch(_){return yo===ticket&&error('datos',codigo);}if(yo!==ticket)return;
+        if(!objeto(index)||index.v!==2||index.lote!==lote||Object.keys(index).length!==3||!objeto(index.registros))return error('datos',codigo);
+        const row=Object.hasOwn(index.registros,reg)?index.registros[reg]:null;
+        if(row===null)return error('noencontrado',codigo);
+        if(!objeto(row)||Object.keys(row).some(key=>key!=='r')||('r'in row&&(typeof row.r!=='string'||!/^Rgi\.[1-9]\d*$/.test(row.r))))return error('datos',codigo);
+        return error('enlace',codigo);
+      }catch(_){return yo===ticket&&error(navigator.onLine===false?'offline':'red',codigo);}
+    }
     if (r.status === 404) return error('noencontrado', codigo); // mismo mensaje si falta el lote o el registro
     if (!r.ok) return error('red', codigo);
     let d;
@@ -182,10 +199,10 @@
     const solicitud = ++solicitudCamara;
     aviso('');
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
-      return aviso('Este navegador no permite usar la cámara aquí. Ábrelo en Chrome o Safari, o escribe el código.');
+      return aviso('Este navegador no permite usar la cámara aquí. Puedes pegar el enlace completo del certificado en el formulario.');
     $('btn-escanear').disabled = true;
     try { await cargarJsQR(); }
-    catch (e) { if (solicitud !== solicitudCamara) return; $('btn-escanear').disabled = false; return aviso('No se pudo cargar el escáner. Revisa tu conexión o escribe el código.'); }
+    catch (e) { if (solicitud !== solicitudCamara) return; $('btn-escanear').disabled = false; return aviso('No se pudo cargar el escáner. Revisa tu conexión o pega el enlace completo del certificado.'); }
     if (solicitud !== solicitudCamara) return;
     if (document.hidden) return cerrarEscaner();
     let nuevoFlujo;
@@ -193,9 +210,9 @@
     catch (e) {
       if (solicitud !== solicitudCamara) return;
       $('btn-escanear').disabled = false;
-      return aviso(e.name === 'NotAllowedError' ? 'No hay permiso para usar la cámara. Actívalo en el navegador o escribe el código.'
-        : e.name === 'NotFoundError' ? 'No se encontró una cámara en este dispositivo. Escribe el código.'
-        : 'No se pudo abrir la cámara. Escribe el código.');
+      return aviso(e.name === 'NotAllowedError' ? 'No hay permiso para usar la cámara. Actívalo en el navegador o pega el enlace completo del certificado.'
+        : e.name === 'NotFoundError' ? 'No se encontró una cámara en este dispositivo. Pega el enlace completo del certificado.'
+        : 'No se pudo abrir la cámara. Pega el enlace completo del certificado.');
     }
     if (solicitud !== solicitudCamara || document.hidden) {
       nuevoFlujo.getTracks().forEach((p) => p.stop());
@@ -244,13 +261,15 @@
   $('form-codigo').onsubmit = (e) => {
     e.preventDefault();
     const c = extraer($('codigo').value);
-    $('aviso-codigo').textContent = c ? '' : 'Escribe los 8 caracteres que aparecen debajo del QR.';
+    $('aviso-codigo').textContent = c ? '' : 'Pega el enlace completo del QR o escribe un código como AB12-CD34.';
     $('aviso-codigo').hidden = !!c;
-    if (!c) return;
+    $('codigo').setAttribute('aria-invalid',c?'false':'true');
+    if (!c) { $('codigo').focus();return; }
     const fragmento = fragmentoDeClave($('codigo').value); $('codigo').value = c;
     cerrarEscaner(); setURL(c, true, fragmento); consultar(c);
   };
-  const otro = () => { invalidarConsulta(); cerrarEscaner(); setURL(null, true); $('codigo').value = ''; $('aviso-codigo').hidden = true; aviso(''); mostrar('inicio'); };
+  $('codigo').addEventListener('input',()=>{$('codigo').removeAttribute('aria-invalid');$('aviso-codigo').hidden=true;});
+  const otro = () => { invalidarConsulta(); cerrarEscaner(); setURL(null, true); $('codigo').value = ''; $('codigo').removeAttribute('aria-invalid');$('aviso-codigo').hidden = true; aviso(''); mostrar('inicio'); };
   $('btn-otro').onclick = otro;
   $('btn-otro2').onclick = otro;
   $('btn-reintentar').onclick = () => consultar(ultimoCodigo);

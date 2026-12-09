@@ -20,6 +20,25 @@ async function encrypted({code='T3ST-A123',record=row,key=randomBytes(32)}={}){
   return {key:key.toString('base64url'),value:{v:2,lote:'T3ST',creado:legacy.creado,registros:{A123:{iv:iv.toString('base64'),data:data.toString('base64')}}}};
 }
 
+test('un código protegido sin clave pide el enlace completo sin declarar inexistencia ni validez',async({page})=>{
+  const reads=[];page.on('request',request=>{if(request.url().includes('/data/'))reads.push(request.url());});
+  await page.route('**/data/T3ST.json',route=>route.fulfill({status:404}));
+  await page.route('**/data/T3ST.indice.json',route=>route.fulfill({json:{v:2,lote:'T3ST',registros:{A123:{r:'Rgi.980001'}}}}));
+  await page.goto('/?c=T3ST-A123');await expect(page.locator('#e-titulo')).toHaveText('Necesitas el enlace completo');await expect(page.locator('#e-detalle')).toContainText('QR original');await expect(page.locator('#v-valido')).toBeHidden();
+  expect(reads.some(url=>url.includes('.v2.json'))).toBe(false);expect(reads.some(url=>url.includes('anulados.json'))).toBe(false);expect(await page.content()).not.toContain(row.n);
+});
+test('el índice protegido no inventa un certificado ausente ni acepta un índice incompatible',async({page})=>{
+  await page.route('**/data/T3ST.json',route=>route.fulfill({status:404}));
+  let value={v:2,lote:'T3ST',registros:{A123:{}}};await page.route('**/data/T3ST.indice.json',route=>route.fulfill({json:value}));
+  await page.goto('/?c=T3ST-Z999');await expect(page.locator('#e-titulo')).toHaveText('No encontramos este certificado');await expect(page.locator('#v-valido')).toBeHidden();
+  value={v:2,lote:'OTRO',registros:{A123:{}}};await page.goto('/?c=T3ST-A123');await expect(page.locator('#e-titulo')).toHaveText('No pudimos leer el registro');await expect(page.locator('#v-valido')).toBeHidden();
+});
+test('el formulario vincula la ayuda, enfoca un formato incorrecto y permite corregirlo',async({page})=>{
+  await page.goto('/');const input=page.locator('#codigo');await expect(input).toHaveAttribute('aria-describedby','codigo-ayuda aviso-codigo');await expect(page.locator('#codigo-ayuda')).toContainText('enlace completo');
+  await input.fill('incompleto');await page.getByRole('button',{name:'Verificar',exact:true}).click();await expect(input).toBeFocused();await expect(input).toHaveAttribute('aria-invalid','true');await expect(page.locator('#aviso-codigo')).toBeVisible();
+  await input.fill('T3ST-A123');await expect(input).not.toHaveAttribute('aria-invalid','true');await expect(page.locator('#aviso-codigo')).toBeHidden();
+});
+
 test('fecha de consulta usa Date del estado y no el reloj del dispositivo',async({page})=>{
   await page.clock.setFixedTime(new Date('2045-06-01T00:00:00Z'));
   await legacyMock(page,{date:'Mon, 07 Dec 2026 10:00:00 GMT'});await statusMock(page);

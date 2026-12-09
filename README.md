@@ -82,3 +82,5 @@ La batería incluye pruebas Node y Playwright. Las pruebas de las plantillas pri
 - [Reglas administrativas de GitHub](docs/AJUSTES_GITHUB.md).
 
 Conexión recordada y acceso con solo la clave: [guía de conexión](docs/CONEXION.md).
+
+[Mejoras de experiencia y referencias de investigación](docs/EXPERIENCIA_CLIENTE.md).
