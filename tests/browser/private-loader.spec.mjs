@@ -37,7 +37,7 @@ function legacySource({external=false}={}){
 }
 function modernSource(){
   const old=['puente','reglas-datos','registros-v2','integracion','biblioteca','experiencia','modo-emision','diseno'].map(name=>'<script data-certbridge-build="generador/'+name+'.js">window.staleModules=window.staleModules||[];window.staleModules.push("'+name+'");'+(name==='integracion'?'async function bridgeFinishEmission(){}':'')+'</script>').join('\n');
-  return htmlStart+old+'\n<script data-eyf-library-upgrade src="puente.js?v=ANTIGUO"></script>\n'+app.replaceAll('await CertBridge.waitForPublication(bridgeBatch);','await Promise.resolve();');
+  return htmlStart+old+'\n<script data-eyf-library-upgrade src="puente.js?v=ANTIGUO"></script>\n'+['integracion','biblioteca','experiencia','modo-emision','diseno'].map(name=>'<script src="./'+name+'.js?v=biblioteca-1"></script>').join('\n')+'\n'+app.replaceAll('await CertBridge.waitForPublication(bridgeBatch);','await Promise.resolve();');
 }
 async function encrypt(source){
   const salt=randomBytes(16),iv=randomBytes(12),base=await webcrypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveKey']);
@@ -74,6 +74,7 @@ async function setup(page,{scenario='',envelope=oldEnvelope,holdRepoRead=0}={}){
       throw Error('Solicitud API sin fixture: '+path);
     }
     if(url.origin!==origin){await route.abort('blockedbyclient');return;}
+    if(url.searchParams.get('v')==='biblioteca-1'&&/\/generador\/[^/]+\.js$/.test(url.pathname)){await route.fulfill({contentType:'text/javascript',body:'window.cachedStaleModuleExecuted=true;'});return;}
     const path=resolve(root,'.'+decodeURIComponent(url.pathname.endsWith('/')?url.pathname+'index.html':url.pathname));
     if(!path.startsWith(root+sep)){await route.fulfill({status:403});return;}
     try{await route.fulfill({contentType:({'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2'})[extname(path)]||'application/octet-stream',body:await readFile(path)});}catch{await route.fulfill({status:404,body:'fixture missing'});}
@@ -91,6 +92,8 @@ for(const [name,source]of [['antiguo',()=>oldEnvelope],['con puente externo anti
   const result=await page.evaluate(()=>({privateConfig:CertBridge.PRIVATE_CONFIG,privacy:CertBridge.CONFIG.privacyVersion,test:EyfEmissionMode.isTest(),crypto:typeof EyfVaultCrypto.encrypt,staleBridge:window.staleBridgeExecuted||false,staleIntegrator:window.staleIntegratorExecuted||false,staleModules:window.staleModules||[],passwordFields:document.querySelectorAll('input[type=password]').length,localKeys:Object.keys(localStorage),session:{...sessionStorage},html:document.documentElement.innerHTML}));
   expect(result.privateConfig).toEqual({owner,repo});expect(result.privacy).toBe(2);expect(result.test).toBe(true);expect(result.crypto).toBe('function');expect(result.staleBridge).toBe(false);expect(result.staleIntegrator).toBe(false);expect(result.staleModules).toEqual([]);expect(result.localKeys).toEqual([]);expect(result.session).toEqual({'verificar.githubToken':token});expect(result.html).not.toContain(password);
   expect(state.requests.filter(request=>new URL(request.url).pathname==='/generador/puente.js')).toHaveLength(1);expect(state.requests.every(request=>!request.url.includes(token)&&!request.url.includes(password)&&(!request.body||!request.body.includes(password)))).toBe(true);expect(page.url()).not.toContain(password);expect(state.apiCalls.every(call=>call.method==='GET')).toBe(true);expect(state.errors).toEqual([]);
+  expect(await page.evaluate(()=>!!window.cachedStaleModuleExecuted)).toBe(false);
+  for(const name of ['integracion','biblioteca','experiencia','modo-emision','diseno']){const loaded=state.requests.filter(request=>new URL(request.url).pathname==='/generador/'+name+'.js');expect(loaded).toHaveLength(1);expect(new URL(loaded[0].url).searchParams.get('v')).toBe('seguridad-3');}
 });
 for(const scenario of ['denied','public','network','missing','truncated'])test('el acceso privado falla cerrado: '+scenario,async({page})=>{
   const state=await setup(page,{scenario});await unlock(page);await expect(page.locator('#private-open')).toBeEnabled();await expect(page.locator('#private-status')).not.toHaveText('');await expect(page.locator('#private-fixture-ready')).toHaveCount(0);await expect(page.locator('#private-password')).toHaveValue('');expect(state.apiCalls.every(call=>call.method==='GET')).toBe(true);expect(state.errors).toEqual([]);
