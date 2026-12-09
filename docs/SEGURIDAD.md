@@ -29,7 +29,7 @@ El verificador, sus módulos y los archivos v2 cifrados son públicos. Los índi
 
 La contraseña actual se mantiene por decisión expresa; no se recomienda como patrón para nuevas claves. El mínimo de 14 caracteres corresponde a cifrados futuros. Cambiar únicamente la clave del acceso no recifra la biblioteca: una futura rotación requiere ambas cosas y una prueba de recuperación antes de sustituir copias.
 
-Puedes reutilizar tu token actual, incluido uno sin vencimiento. Cierra las pestañas antiguas. El fine-grained token debe limitarse a **verificar** y **verificar-privado**, con **Contents: Read and write** El token sin vencimiento también es compatible. El token activo se mantiene en memoria y `sessionStorage`. Si marcas Recordar conexión, solo su sobre cifrado se conserva en IndexedDB; nunca en archivos, logs, localStorage, capturas o chat. La contraseña se utiliza en memoria; no sustituye la autorización de GitHub.
+Puedes reutilizar tu token actual, incluido uno sin vencimiento. Cierra las pestañas antiguas. El fine-grained token debe limitarse a **verificar** y **verificar-privado**, con **Contents: Read and write**. El token sin vencimiento también es compatible. El token activo se mantiene en memoria y `sessionStorage`. Si marcas Recordar conexión, solo su sobre cifrado se conserva en IndexedDB; nunca en archivos, logs, localStorage, capturas o chat. La contraseña se utiliza en memoria; no sustituye la autorización de GitHub.
 
 El QR v2 usa `?c=LOTE-REG#k=CLAVE_BASE64URL`. La clave aleatoria de 32 bytes se representa mediante 43 caracteres base64url. El fragmento no forma parte de la petición HTTP del archivo, pero el navegador puede leerlo: no debe enviarse a analítica ni registrarse el enlace completo.
 

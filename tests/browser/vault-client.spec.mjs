@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {createHash} from 'node:crypto';
 import {cloudFixture,libraryPage,archiveFixture,batchFixture} from './vault-harness.mjs';
 
 const card=page=>page.locator('.eyf-library-card[data-lote="T123"]');
@@ -112,4 +113,49 @@ test('en móvil de 390px los detalles, nombres y archivos largos no provocan des
   expect(sizes.page).toBeLessThanOrEqual(sizes.viewport+1);expect(sizes.dialog).toBeLessThanOrEqual(sizes.dialogWidth+1);
   expect(sizes.detail).toBeLessThanOrEqual(sizes.detailWidth+1);expect(sizes.left).toBeGreaterThanOrEqual(0);expect(sizes.right).toBeLessThanOrEqual(sizes.viewport);
   await context.close();
+});
+test('un primer error muestra biblioteca indisponible y permite reintentar sin sugerir que está vacía',async({browser})=>{
+  const cloud=cloudFixture(),page=await libraryPage(browser,cloud);await archiveFixture(page);const original=cloud.call;
+  cloud.call=async request=>{if(request.method==='listLibrary')throw Error('Conexión interrumpida en prueba');return original(request);};
+  await open(page);await expect(page.locator('.eyf-library-card')).toHaveCount(0);await expect(page.locator('[data-state="unavailable"]')).toContainText('Biblioteca temporalmente no disponible');await expect(page.locator('#eyf-library-dialog')).not.toContainText('Tu biblioteca comienza');
+  await expect(page.locator('#eyf-library-count')).toHaveText('Consulta no disponible');await expect(page.locator('#eyf-library-refresh')).toBeEnabled();await expect(page.locator('#eyf-library-retry')).toBeEnabled();
+  cloud.call=original;await page.locator('#eyf-library-retry').click();await expect(card(page)).toHaveCount(1);await expect(page.locator('#eyf-library-retry')).toHaveCount(0);await expect(page.locator('#eyf-library-status')).not.toContainText('No se pudo consultar');await page.close();
+});
+test('entradas que no se abren con la clave tampoco se presentan como una biblioteca nueva',async({browser})=>{
+  const cloud=cloudFixture(),first=await libraryPage(browser,cloud);await archiveFixture(first);await first.close();
+  const page=await libraryPage(browser,cloud,'otra-clave-ficticia');await open(page);await expect(page.locator('[data-state="unavailable"]')).toBeVisible();await expect(page.locator('#eyf-library-dialog')).not.toContainText('Tu biblioteca comienza');await expect(page.locator('#eyf-library-dialog')).not.toContainText('MARIA PRUEBA BIBLIOTECA');await expect(page.locator('#eyf-library-retry')).toBeEnabled();await page.close();
+});
+test('un refresco fallido conserva la última lista en RAM y el reintento exitoso la reemplaza',async({browser})=>{
+  const cloud=cloudFixture(),page=await libraryPage(browser,cloud);await archiveFixture(page);
+  const second={...batchFixture,lote:'V567',branch:'certificados/lote-V567-BBBB',registros:{C345:{...batchFixture.registros.A123,n:'ANA SEGUNDA EMISION',r:'Rgi.1253'}},codes:[]};await archiveFixture(page,{batch:second});await open(page);
+  const original=cloud.call;let failure='index';cloud.call=async request=>{if(failure==='index'&&request.method==='listLibrary'||failure==='blob'&&request.method==='readLibraryBlob')throw Error('Fallo de actualización simulado');return original(request);};
+  for(const phase of ['index','blob']){
+    failure=phase;await page.locator('#eyf-library-refresh').click();await expect(page.locator('#eyf-library-status')).toContainText('Mostrando la última consulta; no se pudo actualizar');await expect(page.locator('.eyf-library-card')).toHaveCount(2);await expect(page.locator('#eyf-library-count')).toContainText('2 de 2 emisiones');await expect(page.locator('#eyf-library-refresh')).toBeEnabled();await expect(card(page).locator('[data-action="download"]')).toBeEnabled();
+  }
+  await page.locator('#eyf-library-search').fill('maria');await expect(page.locator('.eyf-library-card')).toHaveCount(1);await expect(page.locator('#eyf-library-status')).toContainText('última consulta');expect(cloud.resumeCalls).toHaveLength(0);
+  failure=null;await page.locator('#eyf-library-search').fill('');await archiveFixture(page,{batch:{...second,lote:'W678',branch:'certificados/lote-W678-CCCC',registros:{D456:{...second.registros.C345,n:'PERSONA TERCERA EMISION',r:'Rgi.1254'}}}});
+  await page.locator('#eyf-library-refresh').click();await expect(page.locator('.eyf-library-card')).toHaveCount(3);await expect(page.locator('#eyf-library-status')).not.toContainText('no se pudo actualizar');await expect(page.locator('#eyf-library-count')).toContainText('3 de 3 emisiones');await page.close();
+});
+for(const missing of ['crypto','bridge'])test('perder '+missing+' limpia nombres en lugar de conservar la lista anterior',async({browser})=>{
+  const {page}=await fixture(browser);await expect(card(page)).toBeVisible();await page.evaluate(missing=>{if(missing==='crypto')window.EyfVaultCrypto=null;else window.CertBridge=null;},missing);
+  await page.locator('#eyf-library-refresh').click();await expect(page.locator('.eyf-library-card')).toHaveCount(0);await expect(page.locator('#eyf-library-dialog')).not.toContainText('MARIA PRUEBA BIBLIOTECA');await expect(page.locator('[data-state="unavailable"]')).toBeVisible();await expect(page.locator('#eyf-library-refresh')).toBeEnabled();await page.close();
+});
+test('Ver más permite recorrer 201 emisiones sin releer la API y conserva los detalles ya abiertos',async({browser})=>{
+  const cloud=cloudFixture(),page=await libraryPage(browser,cloud),base=await archiveFixture(page);
+  await page.evaluate(()=>EyfLibrary.markPublished('T123'));
+  const seeded=await page.evaluate(async base=>{
+    const output=[];for(let i=0;i<201;i++){
+      const lote='L'+i.toString(36).toUpperCase().padStart(3,'0'),creado=new Date(Date.parse(base.creado)+i*1000).toISOString();
+      const row={...base.batch.registros.A123,n:'PERSONA '+lote,r:'Rgi.'+(5000+i)},meta={...base,lote,creado,names:[row.n],count:1,course:'CURSO '+lote,batch:{lote,creado,registros:{A123:row}},file:{...base.file,path:'biblioteca/archivos/'+lote+'.eyf',name:'Certificados_'+lote+'.pptx'}};
+      output.push({lote,envelope:await EyfVaultCrypto.encrypt(new TextEncoder().encode(JSON.stringify(meta)))});
+    }return output;
+  },base);
+  cloud.entries.length=0;cloud.publishedLotsSet.clear();
+  for(const item of seeded){const sha=createHash('sha256').update(JSON.stringify(item.envelope)).digest('hex').slice(0,40);cloud.envelopes.set(sha,item.envelope);cloud.entries.push({path:'biblioteca/entradas/'+item.lote+'.eyf',sha});cloud.publishedLotsSet.add(item.lote);}
+  await open(page);await expect(page.locator('.eyf-library-card')).toHaveCount(200);await expect(page.locator('#eyf-library-count')).toContainText('200 de 201 emisiones');await expect(page.locator('#eyf-library-more')).toBeVisible();const reads=cloud.reads;
+  const first=page.locator('.eyf-library-card').first().locator('details');await first.locator('summary').click();await expect(first.locator('li')).toHaveCount(1);
+  await page.locator('#eyf-library-more').click();await expect(page.locator('.eyf-library-card')).toHaveCount(201);await expect(page.locator('#eyf-library-count')).toContainText('201 de 201 emisiones');await expect(page.locator('#eyf-library-more')).toBeHidden();expect(cloud.reads).toBe(reads);await expect(first).toHaveJSProperty('open',true);await expect(first.locator('li')).toHaveCount(1);
+  expect(await page.evaluate(()=>new Set([...document.querySelectorAll('.eyf-library-card')].map(card=>card.dataset.lote)).size)).toBe(201);expect(await page.evaluate(()=>document.activeElement.closest('.eyf-library-card')?.dataset.lote)).toBe('L000');
+  await page.locator('#eyf-library-search').fill('PERSONA L000');await expect(page.locator('.eyf-library-card')).toHaveCount(1);await expect(page.locator('#eyf-library-count')).toContainText('1 de 1 emisión');await page.locator('#eyf-library-search').fill('');await expect(page.locator('.eyf-library-card')).toHaveCount(200);
+  await page.locator('#eyf-library-more').click();await page.locator('#eyf-library-close').click();await open(page);await expect(page.locator('.eyf-library-card')).toHaveCount(200);expect(cloud.stages).toHaveLength(1);await page.close();
 });

@@ -37,7 +37,7 @@
 
   <section id="v-inicio" class="hoja cuerpo" hidden>
     <h2 tabindex="-1">Verifica un certificado</h2>
-    <p class="sub sep">Escanea el código QR del certificado o escribe su código.</p>
+    <p class="sub sep">Escanea el código QR del certificado o pega su enlace completo.</p>
     <button type="button" id="btn-escanear" class="btn btn-principal">Escanear código QR</button>
     <p id="aviso" class="aviso" role="alert" hidden></p>
     <div id="escaner" hidden>
@@ -46,11 +46,12 @@
       <button type="button" id="btn-cancelar" class="btn">Cancelar</button>
     </div>
     <form id="form-codigo" class="manual" novalidate>
-      <label for="codigo">Código del certificado (debajo del QR)</label>
+      <label for="codigo">Código o enlace del certificado</label>
       <div class="fila">
-        <input id="codigo" type="text" placeholder="XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" enterkeyhint="go" maxlength="256">
+        <input id="codigo" type="text" placeholder="XXXX-XXXX o enlace completo" aria-describedby="codigo-ayuda aviso-codigo" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="text" enterkeyhint="go" maxlength="256">
         <button type="submit" class="btn">Verificar</button>
       </div>
+      <p id="codigo-ayuda" class="sub">Los certificados protegidos necesitan su QR o enlace completo. Los anteriores también aceptan el código impreso debajo del QR.</p>
       <p id="aviso-codigo" class="aviso" role="alert" hidden></p>
     </form>
     <div class="eyf-form-note"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg><span>Tu documento se muestra parcialmente para cuidar tu información.</span></div>
@@ -98,6 +99,6 @@
 </main>
 </div>
 <footer><p>© E&amp;F Grupo Empresarial · Portal de certificación</p><p>Capacitación · Prevención · Respuesta</p></footer>
-<script src="assets/app.js?v=seguridad-1"></script>
+<script src="assets/app.js?v=cliente-1"></script>
 </body>
 </html>
