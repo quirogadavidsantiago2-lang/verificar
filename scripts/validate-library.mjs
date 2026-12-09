@@ -1,11 +1,15 @@
 // Comprueba únicamente la estructura cifrada, sin claves ni datos de personas en logs.
 import {existsSync,readdirSync,readFileSync,lstatSync} from 'node:fs';
 import {join,basename} from 'node:path';
+import {leerPolitica} from './politica-datos.mjs';
 const root=process.argv[2]||'biblioteca',found=new Map(),errors=[];
+let policy=null;
+try{policy=leerPolitica();}catch{errors.push('No se pudo comprobar la política de privacidad.');}
 if(existsSync(root))for(const dir of readdirSync(root)){
   if(!['entradas','archivos'].includes(dir)){errors.push('Carpeta desconocida en biblioteca.');continue;}
   const folder=join(root,dir);if(!lstatSync(folder).isDirectory()||lstatSync(folder).isSymbolicLink()){errors.push('Carpeta no válida.');continue;}
   for(const file of readdirSync(folder)){
+    if(policy&&policy.bibliotecaPrivada){errors.push('La política exige biblioteca privada: no se permiten copias ni fichas en el repositorio público.');continue;}
     if(!/^[A-Z0-9]{4}\.eyf$/.test(file)){errors.push('Nombre de archivo no válido.');continue;}
     const path=join(folder,file),stat=lstatSync(path),limit=dir==='entradas'?512*1024:12*1024*1024;
     if(!stat.isFile()||stat.isSymbolicLink()||stat.size>limit){errors.push('Tipo o tamaño de archivo no válido.');continue;}

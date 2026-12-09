@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "lotes": {
+    "0WGM": {
+      "blob": "5df5c7cb8e42a2241263ce8812f31efb40e0488e",
+      "sha256": "ad33812af63345e7d51b832748cf0b949a477ff765a3c2ea5a114dc6fd23cb65"
+    },
+    "5QQ0": {
+      "blob": "4c57f34bff235fe42008a463a89693b4af0db7c3",
+      "sha256": "a5177e10a7fd1bf5eeee847346dd639a45641177daa2c25702a1e4a6b18bd76e"
+    },
+    "755J": {
+      "blob": "e5dea78310efabb10e4ec18a1c7cbb38108b8f30",
+      "sha256": "3d1a4b1394ef7f7076cfba99fb52965ab28a8a5c895137bdabd919c608b00588"
+    },
+    "DEMO": {
+      "blob": "2cbed2a47fefc5293d019097e0fe74844110236f",
+      "sha256": "019d15762711e1de8416d5a6e667a25275a444a8c577f7ce89494738c8366cdb"
+    },
+    "F6KF": {
+      "blob": "0eb0059a0c93a63193bfad26095f34a4e879adc4",
+      "sha256": "450132920d02813f805a45a624635a2f9c75c5a3041d5556bb0734441ae645c6"
+    },
+    "JHZJ": {
+      "blob": "fb0fb72b078d61f989617fa01e76f452b8e0b7a9",
+      "sha256": "ff898de7b76cea1e601f5370b93579b3e5ecbe6ca0fcf7c50e846ce011a9b247"
+    },
+    "NBWI": {
+      "blob": "fc55ef08d224a9bb61ead047949037be040a1559",
+      "sha256": "b060591f566484bf6476c1a127f7ffd80c08eef4e3405a7ee3e408bb2ed12724"
+    }
+  }
+}

@@ -66,6 +66,24 @@ test('si el portapapeles falla ofrece copia manual sin ocultar el código ni lan
   await expect(row.locator('code.eyf-library-code')).toBeVisible();await expect(row.locator('button[data-action="copy"]')).toBeEnabled();
   expect(errors).toEqual([]);await page.close();
 });
+test('v2 sin permiso de portapapeles selecciona el enlace completo con su clave para copiar manualmente',async({browser})=>{
+  const key='A'.repeat(43),link='https://certificados.example.test/verificar/?c=T123-A123#k='+key;
+  const v2={...batchFixture,publicPayload:{v:2,lote:batchFixture.lote,creado:batchFixture.creado,registros:{}},publicIndex:{},verificationUrls:{A123:link,B234:'https://certificados.example.test/verificar/?c=T123-B234#k='+('B'.repeat(43))}};
+  const {page,cloud}=await fixture(browser,{batch:v2}),requests=[],errors=[];page.on('request',request=>requests.push(request.url()));page.on('pageerror',error=>errors.push(error.message));await details(page);
+  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw Error('Permiso denegado en prueba sintética');}}}));
+  const row=card(page).locator('[data-code="T123-A123"]');await row.locator('[data-action="copy"]').click();
+  const input=row.locator('.eyf-library-manual-link input');await expect(input).toBeVisible();await expect(input).toHaveJSProperty('readOnly',true);await expect(input).toHaveValue(link);
+  expect(await input.evaluate(el=>({focused:document.activeElement===el,start:el.selectionStart,end:el.selectionEnd}))).toEqual({focused:true,start:0,end:link.length});
+  await expect(row.locator('a.eyf-library-verify')).toHaveAttribute('href',link);await expect(page.locator('#eyf-library-status')).toContainText('enlace completo');await expect(page.locator('#eyf-library-status')).toContainText('#k=');await expect(page.locator('#eyf-library-status')).not.toContainText(key);
+  expect(await page.evaluate(()=>JSON.stringify({session:{...sessionStorage},local:{...localStorage}}))).not.toContain(key);expect(requests).toEqual([]);expect(errors).toEqual([]);expect(cloud.stages).toHaveLength(1);await page.close();
+});
+test('v2 sin enlace válido no degrada la copia a un código que no descifra el certificado',async({browser})=>{
+  const v2={...batchFixture,publicPayload:{v:2,lote:batchFixture.lote,creado:batchFixture.creado,registros:{}},verificationUrls:{}};
+  const {page}=await fixture(browser,{batch:v2});await details(page);await page.evaluate(()=>{window.badCopyCalls=[];Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>badCopyCalls.push(text)}});});
+  const row=card(page).locator('[data-code="T123-A123"]');await expect(row.locator('[data-action="copy"]')).toBeDisabled();await expect(row.locator('a.eyf-library-verify')).toHaveCount(0);
+  await row.locator('[data-action="copy"]').evaluate(button=>button.dispatchEvent(new MouseEvent('click',{bubbles:true})));
+  await expect(page.locator('#eyf-library-status')).toContainText('enlace privado no está disponible');expect(await page.evaluate(()=>badCopyCalls)).toEqual([]);await page.close();
+});
 
 test('el filtro actualiza el contador y cada tarjeta identifica el archivo guardado',async({browser})=>{
   const cloud=cloudFixture(),page=await libraryPage(browser,cloud);

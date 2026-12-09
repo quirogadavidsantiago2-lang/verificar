@@ -3,8 +3,6 @@ import {readFile,mkdtemp,rm} from 'node:fs/promises';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {resolve,extname,sep,join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {randomBytes,webcrypto} from 'node:crypto';
-import {gzipSync} from 'node:zlib';
 import {spawnSync} from 'node:child_process';
 
 const root=process.env.EYF_PUBLIC_ROOT||resolve(import.meta.dirname,'../..');
@@ -39,21 +37,22 @@ function fixtureCatch(){try{}catch(err){
 </body>
 </html>`;
 
-async function encrypt(source){
-  const salt=randomBytes(16),iv=randomBytes(12);
-  const base=await webcrypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveKey']);
-  const key=await webcrypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt']);
-  const bytes=await webcrypto.subtle.encrypt({name:'AES-GCM',iv},key,gzipSync(source));
-  return Buffer.concat([salt,iv,Buffer.from(bytes)]).toString('base64');
+async function cliShell(source){
+  const directory=await mkdtemp(join(tmpdir(),'eyf-loader-fixture-'));
+  try{
+    const input=join(directory,'synthetic.html'),output=join(directory,'encrypted.html');writeFileSync(input,source,'utf8');
+    const command=spawnSync(process.execPath,[join(root,'scripts/encriptar-generador.mjs'),input,output],{input:password+'\n',encoding:'utf8',timeout:30000});
+    expect(command.status).toBe(0);return readFileSync(output,'utf8');
+  }finally{if(!resolve(directory).startsWith(resolve(tmpdir())+sep)||!resolve(directory).split(sep).at(-1).startsWith('eyf-loader-fixture-'))throw Error('Directorio temporal inesperado.');await rm(directory,{recursive:true,force:true});}
 }
-async function syntheticCurrentShell(){
-  const shell=await readFile(join(root,'generador/index.html'),'utf8');
+async function legacyCLIShell(){
+  const shell=legacyShell;
   expect(shell).toContain('data-eyf-vault-bootstrap');expect(shell).toContain('EyfCrypto.install(base,x.slice(0,16))');
   expect(payloadPattern.test(shell)).toBeTruthy();
-  return shell.replace(payloadPattern,(_,old)=>'<script id="d" type="text/plain">'+encryptedFixture+'</script>');
+  return shell;
 }
-let encryptedFixture;
-test.beforeAll(async()=>{encryptedFixture=await encrypt(fixture);});
+let legacyShell;
+test.beforeAll(async()=>{legacyShell=await cliShell(fixture);});
 
 async function routeShell(page,shell){
   const errors=[];page.on('pageerror',err=>errors.push(err.message));
@@ -67,8 +66,8 @@ async function routeShell(page,shell){
   await page.goto(origin+'/generador/index.html');return errors;
 }
 
-test('el acceso publicado instala la clave, actualiza el generador y archiva antes de entregar',async({page})=>{
-  const errors=await routeShell(page,await syntheticCurrentShell());
+test('CLI legado instala la clave, actualiza el generador y archiva antes de entregar',async({page})=>{
+  const errors=await routeShell(page,await legacyCLIShell());
   await page.locator('#k').fill(password);await page.locator('#b').click();
   await expect(page.locator('#fixture-ready')).toBeVisible();
   await expect(page.locator('#eyf-library-open')).toBeVisible();
@@ -78,13 +77,14 @@ test('el acceso publicado instala la clave, actualiza el generador y archiva ant
     const decrypted=await EyfVaultCrypto.decrypt(window.fixtureEnvelopes.artifact);
     return {legacyBridge:window.legacyBridgeExecuted||false,legacyHelper:window.legacyHelperExecuted||false,keyFields:document.querySelectorAll('input[type=password]').length,events:fixtureEvents,bytes:Array.from(decrypted),download:fixtureDownload,metadata:window.fixtureEnvelopes.metadata,progress:document.getElementById('eyf-emission-progress').dataset.state};
   });
-  expect(result.legacyBridge).toBeFalsy();expect(result.legacyHelper).toBeFalsy();expect(result.keyFields).toBe(0);
+  // El CLI local conserva el puente de la fuente privada; el acceso privado desplegado se comprueba aparte.
+  expect(result.legacyBridge).toBe(true);expect(result.legacyHelper).toBeFalsy();expect(result.keyFields).toBe(0);
   expect(result.events).toEqual(['archive','published','download']);expect(result.bytes).toEqual([10,20,30]);expect(result.download.name).toBe('Fixture_curso.pptx');expect(result.progress).toBe('done');
   expect(JSON.stringify(result.metadata)).not.toContain('PERSONA SINTÉTICA');expect(result.metadata.alg).toBe('AES-GCM');expect(errors).toEqual([]);
 });
 
-test('una clave incorrecta conserva cerrado el generador y la biblioteca',async({page})=>{
-  const errors=await routeShell(page,await syntheticCurrentShell());
+test('CLI legado conserva cerrado el generador ante una clave incorrecta',async({page})=>{
+  const errors=await routeShell(page,await legacyCLIShell());
   await page.locator('#k').fill('incorrecta-sintetica');await page.locator('#b').click();
   await expect(page.locator('#e')).toContainText('Clave incorrecta');
   await expect(page.locator('#fixture-ready')).toHaveCount(0);await expect(page.locator('#eyf-library-open')).toHaveCount(0);
@@ -103,4 +103,10 @@ test('el comando de cifrado nuevo conserva la biblioteca al volver a cifrar',asy
     await expect(page.locator('#modern-ready')).toBeVisible();
     expect(await page.evaluate(()=>({library:window.modernLibrary,crypto:typeof EyfVaultCrypto.encrypt,passwordFields:document.querySelectorAll('input[type=password]').length}))).toEqual({library:true,crypto:'function',passwordFields:0});expect(errors).toEqual([]);
   }finally{if(!resolve(directory).startsWith(resolve(tmpdir())+sep)||!resolve(directory).split(sep).at(-1).startsWith('eyf-loader-fixture-'))throw Error('Directorio temporal inesperado.');await rm(directory,{recursive:true,force:true});}
+});
+test('CLI local mantiene UTF-8 sin incluir contraseña ni fuente en claro',async({page})=>{
+  const text='Capacitación, formación y prevención — E&F';
+  const source='<!doctype html><html lang="es"><head><meta charset="utf-8"></head><body><h1 id="utf8-ready">'+text+'</h1><script data-certbridge-build="generador/biblioteca.js">window.libraryFixture=true;</script><script>async function bridgeFinishEmission(){}</script></body></html>';
+  const shell=await cliShell(source);expect(shell).toContain('charset="utf-8"');expect(shell).not.toContain(password);expect(shell).not.toContain(text);
+  const errors=await routeShell(page,shell);await page.locator('#k').fill(password);await page.locator('#b').click();await expect(page.locator('#utf8-ready')).toHaveText(text);expect(await page.evaluate(()=>document.characterSet)).toBe('UTF-8');expect(errors).toEqual([]);
 });

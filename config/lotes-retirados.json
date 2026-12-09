@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "lotes": {
+    "0WGM": {
+      "sha256": "e06475ffb4ab9b99fcadf7ef6210a6025192c5a30071f0ee2609d69df04b13c8",
+      "gitSha": "5df5c7cb8e42a2241263ce8812f31efb40e0488e",
+      "motivo": "Lote de pruebas retirado"
+    },
+    "5QQ0": {
+      "sha256": "5cf693c2f0d909abd3a39df39def72cf8a6ffdf34fdc0a18dc88cd6f025c9475",
+      "gitSha": "4c57f34bff235fe42008a463a89693b4af0db7c3",
+      "motivo": "Lote de pruebas retirado"
+    },
+    "755J": {
+      "sha256": "582b2d3608f6c47dc139e595792b923a3b48dfa84b066b7e9ca3ff8849bb7e8a",
+      "gitSha": "e5dea78310efabb10e4ec18a1c7cbb38108b8f30",
+      "motivo": "Lote de pruebas retirado"
+    },
+    "F6KF": {
+      "sha256": "a50a376884c6e86dad78f7823e14026f8b0546b7b60b9a99baa396b3fcd12edd",
+      "gitSha": "0eb0059a0c93a63193bfad26095f34a4e879adc4",
+      "motivo": "Lote de pruebas retirado"
+    },
+    "JHZJ": {
+      "sha256": "04e7f47a3d7a7009e4ddefda93b4df7dd5edbfb9f0bfc698d777abbcac1ebca1",
+      "gitSha": "fb0fb72b078d61f989617fa01e76f452b8e0b7a9",
+      "motivo": "Lote de pruebas retirado"
+    },
+    "NBWI": {
+      "sha256": "2dd4bd19e56feab6ceece4194a04e57667eaf2a32dd4f4e7332f76460e116224",
+      "gitSha": "fc55ef08d224a9bb61ead047949037be040a1559",
+      "motivo": "Lote de pruebas retirado"
+    }
+  }
+}

@@ -22,7 +22,7 @@ test('biblioteca: exige un par cifrado íntegro y rechaza metadatos abiertos',t=
   const dir=fixture(t);mkdirSync(join(dir,'entradas'));mkdirSync(join(dir,'archivos'));
   const file=join(dir,'entradas','TEST.eyf'),artifact=join(dir,'archivos','TEST.eyf');
   const envelope={v:1,alg:'AES-GCM',salt:Buffer.alloc(16).toString('base64'),iv:Buffer.alloc(12).toString('base64'),data:Buffer.alloc(32).toString('base64')};
-  const check=()=>spawnSync(process.execPath,[libraryValidator,dir],{encoding:'utf8'});
+  const check=()=>spawnSync(process.execPath,[libraryValidator,dir],{cwd:dir,encoding:'utf8'});
   writeFileSync(file,JSON.stringify(envelope));assert.equal(check().status,1);
   writeFileSync(artifact,JSON.stringify(envelope));assert.equal(check().status,0);
   writeFileSync(file,JSON.stringify({...envelope,nombre:'NO PUBLICAR'}));assert.equal(check().status,1);

@@ -1,8 +1,12 @@
 #!/usr/bin/env node
 // Valida que cada data/*.json sea JSON válido y cumpla el formato de lote. Sin dependencias.
 // Uso: node scripts/validate-data.mjs [carpeta]   (por defecto: data)
-import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, existsSync, statSync, lstatSync } from 'node:fs';
 import { extname, basename } from 'node:path';
+import { validarLoteNuevo, validarAnulados } from './reglas-datos.mjs';
+import { cargarHistoricos, huellaJSON } from './lotes-historicos.mjs';
+import { IDS_RETIRADOS } from './lotes-retirados.mjs';
+import '../generador/registros-v2.js';
 
 const DIR = (process.argv[2] || 'data').replace(/\/+$/, '');
 const ID = /^[A-Z0-9]{4}$/;                      // lote y registro: 4 mayúsculas o números (igual que assets/app.js)
@@ -16,18 +20,38 @@ const vacio = (v) => v === undefined || v === null || String(v).trim() === '';
 const err = (archivo, msg) => errores.push({ archivo, msg });
 const aviso = (archivo, msg) => avisos.push({ archivo, msg });
 const esc = (s) => s.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+let historicos = {};
+try { historicos = cargarHistoricos(); } catch (_) { err('config/lotes-historicos.json', 'no se pudo comprobar el manifiesto de lotes históricos.'); }
+const cacheLotes = new Map();
+function existeCodigo(code) {
+  const [lote,id] = code.split('-');
+  if (!cacheLotes.has(lote)) {
+    try {
+      const legacy = `${DIR}/${lote}.json`, path = existsSync(legacy) ? legacy : `${DIR}/${lote}.indice.json`, info = lstatSync(path);
+      if (!info.isFile() || info.isSymbolicLink()) return false;
+      cacheLotes.set(lote, JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, '')));
+    } catch (_) { return false; }
+  }
+  const batch = cacheLotes.get(lote);
+  return isObj(batch) && batch.lote === lote && isObj(batch.registros) && Object.hasOwn(batch.registros,id);
+}
 
 if (!existsSync(DIR) || !statSync(DIR).isDirectory()) {
   err(DIR, `no existe la carpeta "${DIR}/".`);
 } else {
   const rgis = new Map();
+  const protegidos = new Map(), abiertos = new Set();
   const archivos = readdirSync(DIR).sort();
   if (!archivos.some((a) => extname(a) === '.json')) aviso(DIR, 'no hay ningún lote (*.json) todavía.');
   for (const nombre of archivos) {
     const ruta = `${DIR}/${nombre}`;
     if (extname(nombre) !== '.json') { if (!nombre.startsWith('.')) aviso(ruta, 'no es .json: el sitio lo ignora.'); continue; }
-    const lote = basename(nombre, '.json');
-    if (!ID.test(lote)) err(ruta, `el nombre del archivo debe ser <LOTE>.json con 4 letras MAYÚSCULAS o números; con "${lote}" el sitio no podrá encontrarlo.`);
+    const info = lstatSync(ruta);
+    if (!info.isFile() || info.isSymbolicLink()) { err(ruta, 'debe ser un archivo regular, sin enlaces simbólicos.'); continue; }
+    const protegido = /^([A-Z0-9]{4})\.(v2|indice)\.json$/.exec(nombre);
+    const lote = protegido ? protegido[1] : basename(nombre, '.json');
+    if (IDS_RETIRADOS.includes(lote)) err(ruta, 'este identificador de pruebas fue retirado y no puede reintroducirse.');
+    if (nombre !== 'anulados.json' && !ID.test(lote)) err(ruta, `el nombre del archivo debe ser <LOTE>.json con 4 letras MAYÚSCULAS o números; con "${lote}" el sitio no podrá encontrarlo.`);
     const bytes = statSync(ruta).size;
     if (bytes > 1_000_000) aviso(ruta, `pesa ${(bytes / 1e6).toFixed(1)} MB y cada verificación descarga el lote completo; considera lotes más pequeños.`);
 
@@ -39,10 +63,21 @@ if (!existsSync(DIR) || !statSync(DIR).isDirectory()) {
       const m = /position (\d+)/.exec(e.message);
       let donde = '';
       if (m) { const pre = texto.slice(0, +m[1]).split('\n'); donde = ` (línea ${pre.length}, columna ${pre[pre.length - 1].length + 1})`; }
-      err(ruta, `no es JSON válido${donde}: ${e.message}`);
+      err(ruta, `no es JSON válido${donde}.`);
       continue;
     }
+    if (nombre === 'anulados.json') { for (const message of validarAnulados(d, existeCodigo)) err(ruta, message); continue; }
+    if (protegido) {
+      const pair = protegidos.get(lote) || {};
+      pair[protegido[2]] = d; protegidos.set(lote,pair);
+      if (!isObj(d) || d.lote !== lote) err(ruta, 'el identificador del lote cifrado no coincide con su archivo.');
+      continue;
+    }
+    abiertos.add(lote);
     if (!isObj(d)) { err(ruta, 'la raíz debe ser un objeto {"lote":…,"creado":…,"registros":{…}}.'); continue; }
+    if (historicos[lote]) {
+      if (huellaJSON(d) !== historicos[lote].sha256) err(ruta, 'el contenido del lote histórico cambió; no se permite editarlo.');
+    } else for (const message of validarLoteNuevo(d)) err(ruta, message);
     if (typeof d.lote !== 'string') err(ruta, 'falta "lote" (texto).');
     else if (d.lote !== lote) err(ruta, `"lote" vale "${d.lote}" pero el archivo se llama "${lote}.json"; deben coincidir.`);
     if (typeof d.creado !== 'string' || !ISO.test(d.creado) || Number.isNaN(Date.parse(d.creado))) err(ruta, '"creado" debe ser una fecha ISO 8601 (ej. 2026-12-02T15:30:00Z).');
@@ -74,7 +109,16 @@ if (!existsSync(DIR) || !statSync(DIR).isDirectory()) {
       }
     }
   }
-  for (const [r, donde] of rgis) if (donde.length > 1) err(DIR, `el número de registro "${r}" se repite en: ${donde.join(', ')}. Cada Rgi debe ser único.`);
+  for (const [lote,pair] of protegidos) {
+    if (abiertos.has(lote)) err(DIR, 'un lote no puede tener simultáneamente archivos públicos antiguos y archivos v2.');
+    for (const message of globalThis.EyfRecordsV2.validatePublic(pair.v2,pair.indice)) err(`${DIR}/${lote}.v2.json`,message);
+    if (isObj(pair.indice) && isObj(pair.indice.registros)) for (const [id,row] of Object.entries(pair.indice.registros)) {
+      if (!isObj(row) || typeof row.r !== 'string' || !/^Rgi\.[1-9]\d*$/.test(row.r)) continue;
+      const key = 'Rgi.' + BigInt(row.r.slice(4)), list = rgis.get(key) || [];
+      list.push(lote + '-' + id); rgis.set(key,list);
+    }
+  }
+  for (const donde of rgis.values()) if (donde.length > 1) err(DIR, `un número de registro se repite en: ${donde.join(', ')}. Cada Rgi debe ser único.`);
 }
 
 const enCI = !!process.env.GITHUB_ACTIONS;

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
@@ -11,7 +11,7 @@
 <title>Verificación de certificados · E&amp;F Grupo Empresarial</title>
 <link rel="icon" href="assets/logo-eyf.png" type="image/png">
 <link rel="preload" href="assets/fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/style.css?v=seguridad-1">
 <link rel="stylesheet" href="assets/portal.css?v=eyf-profesional-1">
 </head>
 <body class="eyf-portal">
@@ -22,7 +22,7 @@
 </svg>
 <header class="eyf-nav">
   <a class="eyf-brand" href="./"><img src="assets/logo-eyf.png" alt="Logo E&amp;F" width="60" height="60"><span><strong>E&amp;F</strong><small>Grupo Empresarial</small></span></a>
-  <nav class="eyf-links" aria-label="Navegación principal"><a href="./" aria-current="page">Verificar</a><a href="generador/">Generador ↗</a></nav>
+  <nav class="eyf-links" aria-label="Navegación principal"><a href="./" aria-current="page">Verificar</a></nav>
 </header>
 <p id="anuncio" class="solo-lectores" role="status" aria-live="polite"></p>
 <div class="portal-grid">
@@ -48,7 +48,7 @@
     <form id="form-codigo" class="manual" novalidate>
       <label for="codigo">Código del certificado (debajo del QR)</label>
       <div class="fila">
-        <input id="codigo" type="text" placeholder="XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" enterkeyhint="go" maxlength="70">
+        <input id="codigo" type="text" placeholder="XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" enterkeyhint="go" maxlength="256">
         <button type="submit" class="btn">Verificar</button>
       </div>
       <p id="aviso-codigo" class="aviso" role="alert" hidden></p>
@@ -62,9 +62,10 @@
   </section>
 
   <section id="v-valido" class="hoja" data-tono="ok" hidden>
+    <p id="v-demo" class="demo-banner" hidden><strong>DEMOSTRACIÓN</strong> · Datos de ejemplo. Este registro no acredita una formación real.</p>
     <div class="estado">
-      <svg class="icono" aria-hidden="true"><use href="#i-ok"/></svg>
-      <div><h2 tabindex="-1">Certificado válido</h2><p class="sub">Registrado en E&amp;F Grupo Empresarial. Consultado el <time id="v-fecha"></time></p></div>
+      <svg class="icono" aria-hidden="true"><use id="v-icono" href="#i-ok"/></svg>
+      <div><h2 id="v-titulo" tabindex="-1">Certificado válido</h2><p class="sub"><span id="v-origen">Registrado en E&amp;F Grupo Empresarial.</span> <span id="v-consulta">Consultado el </span><time id="v-fecha"></time></p></div>
     </div>
     <div class="cuerpo">
       <p class="titular" id="v-nombre"></p>
@@ -97,6 +98,6 @@
 </main>
 </div>
 <footer><p>© E&amp;F Grupo Empresarial · Portal de certificación</p><p>Capacitación · Prevención · Respuesta</p></footer>
-<script src="assets/app.js"></script>
+<script src="assets/app.js?v=seguridad-1"></script>
 </body>
 </html>

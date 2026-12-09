@@ -1,33 +1,41 @@
 #!/usr/bin/env node
 // Cifra el generador con una clave (AES-256-GCM; clave derivada con PBKDF2-SHA256, 600 000 iteraciones)
-// y escribe una página de acceso que lo descifra EN EL NAVEGADOR. Sin la clave el contenido no se puede leer.
+// y escribe una carga privada que se descifra EN EL NAVEGADOR.
 //
-// Uso:  node scripts/encriptar-generador.mjs IA_DE_CERTIFICADOS_profesional.html generador/index.html
-// La clave se pide por teclado (no se muestra ni queda en el historial). Mínimo 7 caracteres.
+// Uso: node scripts/encriptar-generador.mjs IA_DE_CERTIFICADOS_profesional.html ../verificar-privado/generador/carga.eyf
+// La clave se pide por teclado (no se muestra ni queda en el historial). Mínimo 14 caracteres.
 // Nunca subas el HTML sin cifrar al repositorio: contiene las plantillas y las firmas.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { webcrypto as c, randomBytes } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { createInterface } from 'node:readline';
 
 const [entrada, salida] = process.argv.slice(2);
-if (!entrada || !salida) { console.error('Uso: node scripts/encriptar-generador.mjs <generador.html> <salida/index.html>'); process.exit(1); }
+if (!entrada || !salida) { console.error('Uso: node scripts/encriptar-generador.mjs <generador.html> <ruta-privada/carga.eyf>'); process.exit(1); }
+if(resolve(salida)===resolve(dirname(fileURLToPath(import.meta.url)),'../generador/index.html'))throw new Error('El acceso público no admite la carga cifrada. Usa una salida privada generador/carga.eyf fuera de este repositorio.');
 const ITER = 600000;
 
 async function pedirClave() {
   const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: process.stdin.isTTY });
   if (process.stdin.isTTY) rl._writeToOutput = (s) => { if (s.startsWith('Clave')) process.stdout.write(s); }; // oculta lo que se teclea
-  return new Promise((ok) => rl.question('Clave del generador (mín. 7 caracteres): ', (r) => { rl.close(); if (process.stdin.isTTY) console.log(); ok(r); }));
+  return new Promise((ok) => rl.question('Frase del generador (mín. 14 caracteres; usa 4 o 5 palabras aleatorias): ', (r) => { rl.close(); if (process.stdin.isTTY) console.log(); ok(r); }));
 }
 const clave = await pedirClave();
-if (clave.length < 7) { console.error('✖ La clave es muy corta: usa al menos 7 caracteres (una frase larga es lo mejor).'); process.exit(1); }
+if (clave.length < 14 || /^\d+$/.test(clave) || /^(.)\1+$/.test(clave)) { console.error('✖ Usa una frase de al menos 14 caracteres; se recomiendan 4 o 5 palabras aleatorias. No uses solo números ni un carácter repetido.'); process.exit(1); }
 
 const sal = randomBytes(16), iv = randomBytes(12);
 const base = await c.subtle.importKey('raw', new TextEncoder().encode(clave), 'PBKDF2', false, ['deriveKey']);
 const llave = await c.subtle.deriveKey({ name: 'PBKDF2', salt: sal, iterations: ITER, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
 const cifrado = Buffer.from(await c.subtle.encrypt({ name: 'AES-GCM', iv }, llave, gzipSync(readFileSync(entrada), { level: 9 })));
 const carga = Buffer.concat([sal, iv, cifrado]).toString('base64');
+if(salida.endsWith('.eyf')){
+  mkdirSync(dirname(salida),{recursive:true});
+  writeFileSync(salida,JSON.stringify({v:1,alg:'AES-GCM',kdf:'PBKDF2-SHA256',iterations:ITER,payload:carga}),{flag:'wx'});
+  console.log('✔ Carga cifrada creada para el repositorio privado. Conserva la frase fuera de los archivos.');
+  process.exit(0);
+}
 
 const pagina = `<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
