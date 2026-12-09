@@ -1,8 +1,7 @@
-name: Validar lotes (data/*.json)
+name: Validar lotes y aplicación
 
 on:
   push:
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -15,39 +14,51 @@ concurrency:
 jobs:
   validar:
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6, repositorio oficial
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
+      - name: Determinar base y alcance sin pipelines
+        id: contexto
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: node scripts/contexto-validacion.mjs
       - name: Validar formato de data/*.json
         run: node scripts/validate-data.mjs data
       - name: Validar biblioteca cifrada
         run: node scripts/validate-library.mjs biblioteca
-      - name: Los lotes publicados no se editan ni se borran
-        if: ${{ vars.PERMITIR_EDITAR_LOTES != '1' }}
+      - name: Comprobar reglas compartidas del generador
+        run: node scripts/sincronizar-reglas.mjs --check
+      - name: Validar reglas nuevas e historial protegido
+        env:
+          BASE_SHA: ${{ steps.contexto.outputs.base }}
+          HEAD_SHA: ${{ steps.contexto.outputs.head }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then BASE="${{ github.event.pull_request.base.sha }}"; else BASE="${{ github.event.before }}"; fi
-          sh scripts/lotes-inmutables.sh "$BASE" "${{ github.sha }}"
-      - name: Detectar alcance
-        id: alcance
-        shell: bash
-        run: |
-          BASE="${{ github.event.before }}"
-          if [ "${{ github.event_name }}" = "pull_request" ]; then BASE="${{ github.event.pull_request.base.sha }}"; fi
-          SOLO_DATOS=false
-          if git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            if ! git diff --name-only "$BASE" HEAD | grep -qvE '^(data/|biblioteca/)'; then SOLO_DATOS=true; fi
-          fi
-          echo "solo_datos=$SOLO_DATOS" >> "$GITHUB_OUTPUT"
+          node scripts/validate-new-data.mjs "$BASE_SHA" "$HEAD_SHA"
+          sh scripts/lotes-inmutables.sh "$BASE_SHA" "$HEAD_SHA"
       - name: Instalar dependencias de pruebas
-        if: steps.alcance.outputs.solo_datos != 'true'
+        if: steps.contexto.outputs.solo_datos != 'true'
         run: npm ci
+      - name: Versión exacta de Playwright
+        if: steps.contexto.outputs.solo_datos != 'true'
+        id: playwright
+        run: node -e "require('node:fs').appendFileSync(process.env.GITHUB_OUTPUT,'version='+require('playwright-core/package.json').version+'\n')"
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        if: steps.contexto.outputs.solo_datos != 'true'
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ steps.playwright.outputs.version }}
+      # Con acierto de caché también se instalan las dependencias del sistema.
+      # Si el navegador falta o la caché está incompleta, el mismo comando lo instala.
       - name: Instalar Chromium para Playwright
-        if: steps.alcance.outputs.solo_datos != 'true'
+        if: steps.contexto.outputs.solo_datos != 'true'
         run: npx playwright install --with-deps chromium
       - name: Probar verificador y escáner con datos ficticios
-        if: steps.alcance.outputs.solo_datos != 'true'
+        if: steps.contexto.outputs.solo_datos != 'true'
         run: npm test

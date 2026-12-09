@@ -1,0 +1,54 @@
+/* Acceso autenticado al cifrado privado. Nunca guarda la clave ni incorpora el token a una URL. */
+(function(global){
+  'use strict';
+  const form=document.getElementById('private-form'),tokenInput=document.getElementById('private-token'),password=document.getElementById('private-password'),button=document.getElementById('private-open'),status=document.getElementById('private-status');
+  const original=global.CertBridge,owner=original.CONFIG.owner,repo=original.CONFIG.privateRepo,apiRoot='https://api.github.com/repos/'+encodeURIComponent(owner)+'/'+encodeURIComponent(repo);
+  const tokenKey=original.TOKEN_KEY;
+  let unlockTicket=0,unlockController=null,opening=false;
+  function closeAccess(){delete global.EyfVaultCrypto;global.CertBridge=original;}
+  try{tokenInput.value=sessionStorage.getItem(tokenKey)||'';}catch{}
+  document.getElementById('private-clear').onclick=()=>{unlockTicket++;if(unlockController)unlockController.abort();try{sessionStorage.removeItem(tokenKey);}catch{}tokenInput.value='';password.value='';closeAccess();status.textContent='Token retirado de esta sesión.';};
+  function decode(value){if(typeof value!=='string'||value.length>20*1024*1024)throw Error('La copia cifrada es demasiado grande.');return Uint8Array.from(atob(value.replace(/\s/g,'')),c=>c.charCodeAt(0));}
+  form.onsubmit=async event=>{
+    event.preventDefault();if(opening)return;opening=true;
+    const ticket=++unlockTicket,controller=new AbortController();unlockController=controller;
+    const current=()=>ticket===unlockTicket&&!controller.signal.aborted;
+    const checkCurrent=()=>{if(!current())throw new DOMException('Acceso cancelado.','AbortError');};
+    button.disabled=true;status.textContent='Comprobando el acceso al repositorio privado…';
+    const token=tokenInput.value.trim();
+    try{
+      if(!/^github_pat_[A-Za-z0-9_]+$/.test(token))throw Error('Conecta un fine-grained token con acceso a verificar y verificar-privado.');
+      const get=async path=>{checkCurrent();const response=await fetch(apiRoot+path,{headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+token,'X-GitHub-Api-Version':'2022-11-28'},cache:'no-store',redirect:'error',signal:controller.signal});checkCurrent();if(!response.ok)throw Error('GitHub no autorizó el acceso privado. Revisa que el token incluya ambos repositorios y Contents: Read and write.');const value=await response.json();checkCurrent();return value;};
+      const info=await get('');if(info.private!==true||info.owner.login!==owner||info.name!==repo)throw Error('El almacenamiento debe ser privado. No se abrirá una copia pública.');
+      const ref=await get('/git/ref/heads/main'),commit=await get('/git/commits/'+ref.object.sha),tree=await get('/git/trees/'+commit.tree.sha+'?recursive=1');
+      if(tree.truncated||!Array.isArray(tree.tree))throw Error('No se pudo comprobar la copia privada completa.');
+      const file=tree.tree.find(f=>f.path==='generador/carga.eyf'&&f.type==='blob'&&f.mode==='100644');if(!file)throw Error('La migración del generador aún no está publicada en el repositorio privado.');
+      const blob=await get('/git/blobs/'+file.sha);if(blob.encoding!=='base64')throw Error('La copia privada está incompleta.');
+      const envelope=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(decode(blob.content)));
+      if(envelope.v!==1||envelope.alg!=='AES-GCM'||envelope.kdf!=='PBKDF2-SHA256'||envelope.iterations!==600000)throw Error('La copia privada no usa el formato esperado.');
+      const bytes=decode(envelope.payload);if(bytes.length<44)throw Error('La copia privada está dañada.');
+      status.textContent='Abriendo el generador en este navegador…';
+      const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(password.value),'PBKDF2',false,['deriveKey']);
+      checkCurrent();
+      const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:bytes.slice(0,16),iterations:600000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+      checkCurrent();
+      let compressed;try{compressed=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(16,28)},key,bytes.slice(28));}catch{throw Error('La clave no abre el generador. Comprueba la clave habitual.');}
+      checkCurrent();
+      let html=await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+      checkCurrent();await global.EyfCrypto.install(base,bytes.slice(0,16));checkCurrent();password.value='';
+      const publicClient=original.create({config:{privacyVersion:2}});publicClient.setToken(token);
+      await global.EyfPrivateStorage.install(publicClient,{owner,repo});checkCurrent();
+      // La implementación vigente se carga desde archivos públicos auditables, sin incluir plantillas.
+      html=html.replace(/<script data-certbridge-build="generador\/puente\.js">[\s\S]*?<\/script>/,'');
+      html=global.EyfUpgrade.transform(html);
+      html=html.replace(/<script\b[^>]*\bsrc=["'](?:\.\/)?puente\.js(?:\?[^"']*)?["'][^>]*>\s*<\/script>/gi,'');
+      // Una copia ya integrada tampoco puede reinstalar un cliente público ni una integración antigua.
+      html=html.replace(/<script data-certbridge-build="generador\/(?:puente|integracion|biblioteca|experiencia|diseno|registros-v2|reglas-datos|almacen-privado|modo-emision)\.js">[\s\S]*?<\/script>/g,'');
+      if(!html.includes('src="integracion.js?'))html=html.replace('\n</head>\n','<script src="integracion.js?v=seguridad-2"><\/script><script src="biblioteca.js?v=seguridad-2"><\/script><script src="experiencia.js?v=seguridad-2"><\/script>\n</head>\n');
+      html=html.replace('\n</head>\n','<link rel="stylesheet" href="../assets/portal.css?v=seguridad-2">\n</head>\n');
+      html=html.replace('\n</body>\n</html>','<script src="modo-emision.js?v=seguridad-2"><\/script><script src="diseno.js?v=seguridad-2"><\/script>\n</body>\n</html>');
+      checkCurrent();document.open();document.write(html);document.close();
+    }catch(error){password.value='';closeAccess();if(current())status.textContent=error.message||'No se pudo abrir el generador privado.';else{try{sessionStorage.removeItem(tokenKey);}catch{}}}
+    finally{opening=false;if(unlockController===controller)unlockController=null;button.disabled=false;}
+  };
+})(window);

@@ -2,8 +2,8 @@ import { test, expect } from '@playwright/test';
 import QRCode from 'qrcode';
 
 const row = { n: 'Persona de prueba', d: '***123', c: 'Curso de prueba', h: '40', l: 'Bogotá', f: '2026-12-02', i: 'Instructor de prueba', r: 'Rgi.900001' };
-const batch = { lote: 'TEST', creado: '2026-12-02T12:00:00Z', registros: { A123: row } };
-async function mockBatch(page, value = batch) { await page.route('**/data/TEST.json', route => route.fulfill({ json: value })); }
+const batch = { lote: 'T3ST', creado: '2026-12-02T12:00:00Z', registros: { A123: row } };
+async function mockBatch(page, value = batch) { await page.route('**/data/T3ST.json', route => route.fulfill({ json: value })); }
 async function submit(page, code) { await page.locator('#codigo').fill(code); await page.getByRole('button', { name: 'Verificar', exact: true }).click(); }
 async function camera(page, text) {
   const qr = await QRCode.toDataURL(text, { width: 512, margin: 4, errorCorrectionLevel: 'M' });
@@ -23,48 +23,50 @@ async function camera(page, text) {
 
 test('DEMO de solo lectura presenta documento parcial y Rgi', async ({ page }) => {
   await page.goto('/?c=DEMO-AAAA'); await expect(page.locator('#v-valido')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Certificado válido', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Certificado de demostración', exact: true })).toBeVisible();
+  await expect(page.locator('#v-demo')).toBeVisible(); await expect(page.locator('#v-demo')).toContainText('DEMOSTRACIÓN');
+  await expect(page.getByRole('heading', { name: 'Certificado válido', exact: true })).toHaveCount(0);
   await expect(page.locator('[data-campo="d"] dd')).toHaveText(/^\*{3}\d{3}$/);
   await expect(page.locator('[data-campo="r"] dd')).toHaveText('Rgi.1001');
 });
 test('normaliza minúsculas, espacios, guiones y URL sin navegar fuera', async ({ page }) => {
   await mockBatch(page);
-  for (const value of ['testa123', 'test – a123', 'https://example.invalid/?c=TEST-A123']) {
-    await page.goto('/'); await submit(page, value); await expect(page.locator('#v-codigo')).toHaveText('TEST-A123'); expect(new URL(page.url()).hostname).toBe('127.0.0.1');
+  for (const value of ['t3sta123', 't3st – a123', 'https://example.invalid/?c=T3ST-A123']) {
+    await page.goto('/'); await submit(page, value); await expect(page.locator('#v-codigo')).toHaveText('T3ST-A123'); expect(new URL(page.url()).hostname).toBe('127.0.0.1');
   }
 });
 test('mismo aviso para lote/registro inexistente; formato inválido no consulta data', async ({ page }) => {
   await mockBatch(page); await page.route('**/data/NADA.json', route => route.fulfill({ status: 404, body: 'Not found' }));
-  for (const code of ['NADA-A123', 'TEST-Z999']) { await page.goto('/?c=' + code); await expect(page.locator('#e-titulo')).toHaveText('No encontramos este certificado'); }
+  for (const code of ['NADA-A123', 'T3ST-Z999']) { await page.goto('/?c=' + code); await expect(page.locator('#e-titulo')).toHaveText('No encontramos este certificado'); }
   let reads = 0; page.on('request', req => { if (req.url().includes('/data/')) reads++; });
   await page.goto('/?c=../../etc/passwd'); await expect(page.locator('#e-titulo')).toHaveText('El código no es válido'); expect(reads).toBe(0);
 });
 test('history funciona y móvil no tiene desbordamiento', async ({ page }) => {
-  await mockBatch(page); await page.goto('/'); await submit(page, 'TEST-A123'); await expect(page.locator('#v-valido')).toBeVisible();
+  await mockBatch(page); await page.goto('/'); await submit(page, 'T3ST-A123'); await expect(page.locator('#v-valido')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.goBack(); await expect(page.locator('#v-inicio')).toBeVisible(); await page.goForward(); await expect(page.locator('#v-valido')).toBeVisible();
 });
 test('datos se escriben como texto, sin ejecutar HTML', async ({ page }) => {
   const attack = '<img src=x onerror="window.__xss=1">';
   await mockBatch(page, { ...batch, registros: { A123: { ...row, n: attack, c: attack } } });
-  await page.goto('/?c=TEST-A123'); await expect(page.locator('#v-nombre')).toHaveText(attack); await expect(page.locator('#v-nombre img')).toHaveCount(0); expect(await page.evaluate(() => window.__xss)).toBeUndefined();
+  await page.goto('/?c=T3ST-A123'); await expect(page.locator('#v-nombre')).toHaveText(attack); await expect(page.locator('#v-nombre img')).toHaveCount(0); expect(await page.evaluate(() => window.__xss)).toBeUndefined();
 });
 test('JSON mal formado no declara válido', async ({ page }) => {
-  await page.route('**/data/TEST.json', route => route.fulfill({ contentType: 'application/json', body: '{' }));
-  await page.goto('/?c=TEST-A123'); await expect(page.locator('#e-titulo')).toHaveText('No pudimos leer el registro'); await expect(page.locator('#v-valido')).toBeHidden();
+  await page.route('**/data/T3ST.json', route => route.fulfill({ contentType: 'application/json', body: '{' }));
+  await page.goto('/?c=T3ST-A123'); await expect(page.locator('#e-titulo')).toHaveText('No pudimos leer el registro'); await expect(page.locator('#v-valido')).toBeHidden();
 });
 for (const document of ['123456789', '***1234']) test('rechaza documento público inseguro: ' + document, async ({ page }) => {
   await mockBatch(page, { ...batch, registros: { A123: { ...row, d: document } } });
-  await page.goto('/?c=TEST-A123'); await expect(page.locator('#e-titulo')).toHaveText('No pudimos leer el registro'); await expect(page.locator('#v-valido')).toBeHidden(); expect(await page.locator('body').textContent()).not.toContain(document);
+  await page.goto('/?c=T3ST-A123'); await expect(page.locator('#e-titulo')).toHaveText('No pudimos leer el registro'); await expect(page.locator('#v-valido')).toBeHidden(); expect(await page.locator('body').textContent()).not.toContain(document);
 });
 test('sin conexión recupera automáticamente al volver online', async ({ page, context }) => {
-  await page.goto('/'); await context.setOffline(true); await page.route('**/data/TEST.json', route => route.abort('internetdisconnected'));
-  await submit(page, 'TEST-A123'); await expect(page.locator('#e-titulo')).toHaveText('Sin conexión'); await expect(page.locator('#btn-reintentar')).toBeVisible();
-  await page.unroute('**/data/TEST.json'); await mockBatch(page); await context.setOffline(false); await expect(page.locator('#v-valido')).toBeVisible();
+  await page.goto('/'); await context.setOffline(true); await page.route('**/data/T3ST.json', route => route.abort('internetdisconnected'));
+  await submit(page, 'T3ST-A123'); await expect(page.locator('#e-titulo')).toHaveText('Sin conexión'); await expect(page.locator('#btn-reintentar')).toBeVisible();
+  await page.unroute('**/data/T3ST.json'); await mockBatch(page); await context.setOffline(false); await expect(page.locator('#v-valido')).toBeVisible();
 });
 test('fallo de red permite reintentar la misma consulta', async ({ page }) => {
-  await page.route('**/data/TEST.json', route => route.abort('failed')); await page.goto('/?c=TEST-A123'); await expect(page.locator('#e-titulo')).toHaveText('No pudimos consultar el certificado');
-  await page.unroute('**/data/TEST.json'); await mockBatch(page); await page.locator('#btn-reintentar').click(); await expect(page.locator('#v-valido')).toBeVisible();
+  await page.route('**/data/T3ST.json', route => route.abort('failed')); await page.goto('/?c=T3ST-A123'); await expect(page.locator('#e-titulo')).toHaveText('No pudimos consultar el certificado');
+  await page.unroute('**/data/T3ST.json'); await mockBatch(page); await page.locator('#btn-reintentar').click(); await expect(page.locator('#v-valido')).toBeVisible();
 });
 for (const [errorName, message] of [['NotAllowedError', 'No hay permiso para usar la cámara.'], ['NotFoundError', 'No se encontró una cámara en este dispositivo.']]) {
   test('cámara: ' + errorName + ' conserva entrada manual', async ({ page }) => {
@@ -73,10 +75,12 @@ for (const [errorName, message] of [['NotAllowedError', 'No hay permiso para usa
   });
 }
 test('cámara sintética: jsQR real decodifica QR y cierra pistas', async ({ page }) => {
-  await mockBatch(page); await camera(page, 'https://quirogadavidsantiago2-lang.github.io/verificar/?c=TEST-A123');
-  await page.goto('/'); await page.locator('#btn-escanear').click(); await expect(page.locator('#v-valido')).toBeVisible(); await expect(page.locator('#v-codigo')).toHaveText('TEST-A123');
+  const requests = []; page.on('request', request => requests.push(request.url()));
+  await mockBatch(page); await camera(page, 'https://quirogadavidsantiago2-lang.github.io/verificar/?c=T3ST-A123');
+  await page.goto('/'); await page.locator('#btn-escanear').click(); await expect(page.locator('#v-valido')).toBeVisible(); await expect(page.locator('#v-codigo')).toHaveText('T3ST-A123');
   expect(await page.evaluate(() => typeof window.jsQR)).toBe('function'); expect(await page.evaluate(() => window.__cameraTracks.length)).toBeGreaterThan(0);
   expect(await page.evaluate(() => window.__cameraTracks.every(track => track.readyState === 'ended'))).toBe(true); expect(await page.locator('#video').evaluate(video => video.srcObject)).toBeNull();
+  expect(requests.some(url => url.endsWith('/vendor/jsQR.js'))).toBe(true); expect(requests.some(url => new URL(url).hostname === 'cdn.jsdelivr.net')).toBe(false);
 });
 test('QR ajeno avisa; cancelar apaga pistas', async ({ page }) => {
   await camera(page, 'https://example.invalid/sin-certificado'); await page.goto('/'); await page.locator('#btn-escanear').click(); await expect(page.locator('#escaner-msg')).toContainText('Ese QR no es de un certificado');
@@ -108,10 +112,10 @@ test('permiso de cámara tardío tras ocultar la página cierra el stream', asyn
 });
 for (const destination of ['/', '/?c=mal']) test('consulta tardía no sobrescribe navegación: ' + destination, async ({ page }) => {
   let release;
-  await page.route('**/data/TEST.json', async route => {
+  await page.route('**/data/T3ST.json', async route => {
     await new Promise(resolve => { release = resolve; }); await route.fulfill({ json: batch });
   });
-  await page.goto('/'); await submit(page, 'TEST-A123');
+  await page.goto('/'); await submit(page, 'T3ST-A123');
   await expect.poll(() => typeof release).toBe('function');
   await page.evaluate(url => { history.pushState(null, '', url); dispatchEvent(new PopStateEvent('popstate')); }, destination);
   release(); await page.waitForLoadState('networkidle');

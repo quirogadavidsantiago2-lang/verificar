@@ -55,7 +55,7 @@
   async function confirmEmission(summary){
     mount();details.replaceChildren();
     const list=document.createElement('dl');
-    for(const [label,value] of [['Personas',summary.people.length],['Plantilla',summary.template],['Curso',summary.course],['Lugar',summary.place],['Fecha',summary.date],['Duración',summary.hours+' horas'],['Numeración',summary.rgi||'Sin Rgi']]){
+    for(const [label,value] of [['Modo',summary.mode||'Producción'],['Personas',summary.people.length],['Plantilla',summary.template],['Curso',summary.course],['Lugar',summary.place],['Fecha',summary.date],['Duración',summary.hours+' horas'],['Numeración',summary.rgi||'Sin Rgi']]){
       const row=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=String(value);row.append(dt,dd);list.append(row);
     }
     const people=document.createElement('ul');people.className='eyf-confirm-people';

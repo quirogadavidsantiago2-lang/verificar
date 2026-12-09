@@ -136,17 +136,17 @@ for (const template of ['bavaria', 'normal', 'bomberos', 'bolivar']) test('API f
 for (const scenario of ['merge', 'pages-missing', 'pages-different']) test('generador bloquea descarga pendiente: ' + scenario, async ({ page }) => {
   const state = await setup(page, { differentPages: scenario === 'pages-different' });
   if (scenario !== 'merge') state.api.main = true; if (scenario === 'pages-different') state.api.pages = true;
-  await emit(page); await expect(page.locator('#certbridge-cancel')).toBeVisible(); await expect(page.locator('#certbridge-check')).toBeEnabled();
+  await emit(page); await expect(page.locator('#certbridge-cancel')).toHaveCount(0); await expect(page.locator('#certbridge-check')).toBeHidden();
   await expect(page.locator('#certbridge-status')).toContainText(scenario === 'merge' ? 'Falta fusionar' : scenario === 'pages-missing' ? '1–2 minutos' : 'contenido exacto');
-  expect(state.downloads()).toBe(0); expect(await page.locator('.wrap').evaluate(wrap => wrap.inert)).toBe(true);
-  await page.locator('#certbridge-cancel').click(); await expect(page.locator('#genBtn')).toBeEnabled(); expect(state.downloads()).toBe(0);
+  expect(state.downloads()).toBe(0); await expect(page.locator('#genBtn')).toBeDisabled();
+  expect(state.errors).toEqual([]);
 });
 test('Bavaria sin Rgi omite r, y el lote conserva formato exacto', async ({ page }) => {
   const state = await setup(page, { template: 'bavaria', includeBavariaRgi: false, autoPublish: true });
   const event = page.waitForEvent('download'); await emit(page); await event;
   validateBatch(state.api.batches[0]); expect(Object.values(state.api.batches[0].registros).every(record => !('r' in record))).toBe(true);
 });
-test('tabla de importación muestra únicamente los últimos tres dígitos', async ({ page }) => {
+test('tabla privada de importación conserva el documento completo', async ({ page }) => {
   const state = await setup(page);
   await page.evaluate(people => { rows = people; renderPreview(); }, people);
   const table = await page.locator('#previewTable').textContent();

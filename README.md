@@ -1,105 +1,82 @@
-# Verificación de certificados · E&F Grupo Empresarial
+# Certificados E&F · verificador y generador
 
-Sitio estático (GitHub Pages, sin servidor ni costos) que verifica certificados al escanear su código QR. El QR apunta a `…/?c=XXXX-YYYY`; la página consulta el lote `XXXX` y muestra el registro `YYYY`.
+Aplicación estática en [GitHub Pages](https://quirogadavidsantiago2-lang.github.io/verificar/). El verificador es público; el generador cifrado y la biblioteca están en el repositorio privado `quirogadavidsantiago2-lang/verificar-privado`.
 
-## Cómo funciona
+**Se conserva la misma contraseña por decisión del propietario. No hubo rotación.** El traslado de `generador/carga.eyf` preservó sus bytes y su clave. La contraseña corta y las copias del historial público siguen siendo un riesgo; mover los archivos actuales no elimina ese historial.
 
-1. `index.html` lee el parámetro `c` (formato `XXXX-YYYY`: lote, guion, registro).
-2. Descarga `data/XXXX.json` y busca el registro `YYYY`.
-3. Si existe, muestra el certificado (con el documento **enmascarado**, ej. `***123`). Si no, muestra un mensaje claro.
-4. También se puede abrir la cámara desde la página (botón *Escanear código QR*) o escribir el código a mano.
+## Empezar
+
+1. Cierra las pestañas de versiones anteriores y revoca el token usado con ellas.
+2. Abre el [acceso al generador](https://quirogadavidsantiago2-lang.github.io/verificar/generador/). Es una página pública pequeña, sin las plantillas ni la carga cifrada.
+3. Introduce un fine-grained token limitado a **verificar** y **verificar-privado**, con **Contents: Read and write**, y tu contraseña habitual. El token solo permanece en `sessionStorage`.
+4. El generador abre en **MODO PRUEBA**: la emisión es local, no publica, no consulta la numeración remota ni consume Rgi. La apertura inicial del generador sí necesita acceso a GitHub.
+5. Para emitir de verdad, desmarca la prueba y revisa **Producción** en el resumen. Se comprueban la numeración, la validación, la publicación y el archivo privado antes de descargar.
+
+Las pruebas llevan códigos `TEST-XXXX`, sello **PRUEBA SIN VALIDEZ** y nombre `PRUEBA_NO_VALIDA_…`. El verificador no los presenta como certificados válidos.
+
+## Verificación y datos
+
+- Las nuevas emisiones de producción usan **v2**: `data/LOTE.v2.json` contiene los registros cifrados; `data/LOTE.indice.json` contiene códigos y Rgi, sin nombres ni documentos. Cada QR incluye su clave de 32 bytes en `#k=...`. Quien posee ese enlace puede descifrar el certificado; no lo guardes en logs o analítica.
+- El formato heredado `{lote,creado,registros:{REG:{n,d,c,h,l,f,i,r?}}}` se conserva para sus enlaces existentes. El documento visible siempre se enmascara, por ejemplo `***123`.
+- `DEMO-AAAA` permanece como legado, con banner **DEMOSTRACIÓN**, y reserva `Rgi.1001`.
+- `data/anulados.json` agrega anulaciones sin editar lotes anteriores. Si no se puede comprobar ese estado, la página no afirma validez.
+- `noindex`, `robots.txt` y retirar un enlace no son controles de acceso. Los archivos heredados y las versiones históricas que fueron públicas no se vuelven privados retroactivamente.
 
 ## Estructura
 
+```text
+verificar/                         Repositorio público
+  .github/workflows/               Validación y pruebas
+  .github/dependabot.yml           Propuestas de actualización
+  assets/                         Verificador, estilos, logo E&F, bombero y fuentes
+  config/                         Reglas, política y manifiestos históricos/retirados
+  data/                           DEMO, anulaciones y nuevos lotes v2 con sus índices
+  docs/                           Guías de seguridad y operación
+  generador/index.html            Acceso público pequeño
+  generador/acceso-privado.js      Apertura autenticada de la carga privada
+  generador/almacen-privado.js     Transporte de la biblioteca privada
+  generador/puente.js              Publicación y numeración
+  generador/registros-v2.js        Cifrado individual para QR
+  generador/modo-emision.js        Prueba local predeterminada
+  generador/                       Módulos públicos de integración, interfaz y cifrado
+  scripts/                        Validadores, guardias e integración/cifrado local
+  tests/                          Node, Playwright y fixtures ficticias
+  vendor/                         QR y jsQR locales con sus licencias
+  index.html, 404.html, robots.txt
+  package.json, package-lock.json, playwright.config.mjs
+
+verificar-privado/                 Repositorio privado
+  generador/carga.eyf              Generador cifrado, misma clave y bytes conservados
+  biblioteca/entradas/             Fichas cifradas de búsqueda
+  biblioteca/archivos/             Certificados cifrados
+  respaldo-pruebas/data/           Copia de los seis lotes de prueba retirados
 ```
-index.html                  Página de verificación
-404.html                    Página de error amable
-robots.txt                  Pide a los buscadores no rastrear data/
-assets/style.css            Estilos (rojo #d71920, azul #0b2a4a)
-assets/app.js               Lógica: lectura del código, consulta, escáner QR
-assets/logo-eyf.png         Logo E&F
-generador/                 Acceso cifrado, emisión y biblioteca protegida
-data/<LOTE>.json            Un archivo por lote (lo sube el generador externo)
-scripts/validate-data.mjs   Validador del formato de data/*.json
-.github/workflows/          Action que corre el validador en cada push
+
+El HTML descifrado, las firmas, los certificados descargados, claves y tokens no se incorporan al repositorio público. `.gitignore` reduce accidentes; no borra archivos previamente versionados.
+
+## Limpieza y numeración
+
+Se retiraron `0WGM`, `5QQ0`, `755J`, `F6KF`, `JHZJ` y `NBWI` con respaldo privado. Sus IDs quedan reservados mediante `config/lotes-retirados.json` y no pueden reintroducirse. DEMO se conserva. La siguiente numeración de producción parte de **Rgi.1002**; la sugerencia remota no arrastra los contadores locales de aquellas pruebas. El ajuste manual conserva su advertencia de repetidos.
+
+## Contraseña, límites y reglas
+
+Los cifrados futuros exigen **al menos 14 caracteres**; se recomienda una frase única de **cuatro o cinco palabras**. Esa política no cambia la contraseña actual conservada. Una futura rotación deberá recifrar también la biblioteca y verificar su recuperación.
+
+La biblioteca utiliza AES-GCM y comprueba tamaño y SHA-256 al descargar. Límites actuales: **8 MiB por emisión** y **450 MiB cifrados**. Eliminar una copia conserva el certificado, sus códigos y Rgi; el historial de Git permanece.
+
+El ruleset **Protección main · E&F**, ID `29081573`, está activo y verificado: bloquea borrado y force-push, exige `validar` de GitHub Actions con rama actualizada y no tiene bypass. No exige PR para toda escritura, para permitir lotes automatizados con el token mínimo; los cambios de código se tramitan por PR.
+
+## Pruebas y documentación
+
+```sh
+npm ci
+npx playwright install --with-deps chromium
+npm test
 ```
 
-## Formato de un lote (no cambiar)
+La batería incluye pruebas Node y Playwright. Las pruebas de las plantillas privadas requieren el HTML integrado mediante `GENERADOR_LOCAL` y se omiten cuando no está disponible. Las pruebas usan fixtures y APIs simuladas, sin publicar lotes reales. Cámara física y PDF de E&F con su ejecutable local requieren comprobación en el equipo de uso.
 
-```json
-{
-  "lote": "XXXX",
-  "creado": "2026-12-02T15:30:00Z",
-  "registros": {
-    "YYYY": {
-      "n": "Nombre", "d": "***123", "c": "Curso", "h": "40",
-      "l": "Lugar", "f": "2026-12-01", "i": "Instructor", "r": "Rgi.1001"
-    }
-  }
-}
-```
-
-`r` es opcional. `d` **siempre** va enmascarado: nunca subas cédulas completas. Lote y registro son de **4 letras MAYÚSCULAS o números** cada uno (ej. `F6KF` y `BM75`). Quien verifica puede escribir el código en minúsculas y con o sin guion; la página lo normaliza.
-
-## Cómo agregar un lote
-
-1. El generador prepara `data/<LOTE>.json` en una rama nueva, espera la validación y publica automáticamente el lote nuevo. También puedes subir el lote a mano: *Add file → Upload files → Create a new branch*. El nombre del archivo debe ser igual al campo `"lote"`. No borres ni edites lotes anteriores.
-2. En cuanto entra el push, la Action **Validar lotes** revisa todos los archivos. Si algo está mal, falla con un mensaje por archivo y registro (✗ rojo en el commit).
-3. GitHub Pages publica el cambio en uno o dos minutos. Prueba abriendo `…/?c=<LOTE>-<REGISTRO>`.
-
-La Action avisa del error, pero **no detiene** la publicación de Pages. Si quieres bloquearla, activa *Settings → Branches → Require status checks* con "validar".
-
-Validar en tu computador: `node scripts/validate-data.mjs data` (Node 18 o superior).
-
-## Cómo cambiar el dominio
-
-1. En el repo: *Settings → Pages → Custom domain*, escribe el dominio y guarda. (Si publicas desde una rama, GitHub crea el archivo `CNAME`.)
-2. En tu proveedor de DNS: un registro `CNAME` hacia `<usuario>.github.io` (subdominio) o los registros `A` que indica la documentación de GitHub Pages (dominio raíz).
-3. Cuando el certificado esté listo, activa **Enforce HTTPS** (la cámara solo funciona con HTTPS).
-4. Actualiza la URL base en el **generador de QR**. El sitio no tiene el dominio escrito en el código: usa rutas relativas.
-5. **Los QR ya impresos apuntan al dominio anterior.** Prueba uno antiguo después del cambio; si no redirige, mantén el dominio viejo activo.
-6. Con dominio propio en la raíz, `robots.txt` funciona completo. Si renombras el repo, cambia `BASE` en `404.html`.
-
-## Blindaje
-
-**Lo que el repositorio hace solo** (Action *Validar lotes*, se ve como ✓/✗ en cada commit):
-- Rechaza JSON inválido, campos faltantes, documentos sin enmascarar y **números de registro repetidos**.
-- **Los lotes publicados son inmutables:** editar o borrar un `data/*.json` existente hace fallar la Action. Solo se agregan lotes nuevos. Para una corrección autorizada, un administrador crea la variable `PERMITIR_EDITAR_LOTES` = `1` (*Settings → Secrets and variables → Actions → Variables*), hace el cambio y la borra.
-- `.gitignore` impide subir por accidente el generador sin cifrar, certificados (`.pptx`, `.docx`, `.xlsx`), claves o tokens.
-- La página usa Content-Security-Policy y escribe los datos como texto (no HTML).
-
-**Lo que debes activar tú en GitHub** (la Action detecta, pero no puede impedir; los nombres de los menús pueden variar un poco):
-1. Cuenta con verificación en dos pasos (idealmente passkey): *github.com/settings/security*.
-2. *Settings → Rules → Rulesets → New branch ruleset* sobre `main`: **Restrict deletions** y **Block force pushes**. Para bloqueo total, agrega **Require status checks** con `validar` (obliga a trabajar con Pull Requests).
-3. Para que el generador publique, usa un **fine-grained token** solo para este repo, permiso *Contents: Read and write*, que **venza en 90 días o menos**. Nunca lo pegues en archivos, chats ni capturas.
-4. *Settings → Code security*: activa *Secret scanning* y *Push protection*.
-5. *Settings → Pages → Enforce HTTPS*.
-6. Sin colaboradores que no necesites.
-
-**Lote DEMO conservado:** `data/DEMO.json` responde "Certificado válido" para `DEMO-AAAA` y reserva `Rgi.1001`. No se edita ni se borra sin autorización expresa del propietario. Si autoriza eliminarlo, deberá activar temporalmente `PERMITIR_EDITAR_LOTES=1`, hacer el cambio por Pull Request y quitar la variable inmediatamente después.
-
-## Generador de certificados (opcional, cifrado)
-
-El generador contiene las plantillas y **las firmas** del instructor y del gerente: no lo publiques en abierto. Si quieres tenerlo en línea:
-1. Genera la versión cifrada: `node scripts/encriptar-generador.mjs IA_DE_CERTIFICADOS_profesional.html generador/index.html` (te pide la clave; mínimo 7 caracteres).
-2. Sube solo `generador/index.html`. Quedará en `…/generador/` y pide la clave en el navegador.
-3. La clave es la única protección: usa una frase larga y única, y no la compartas por chat. Si la pierdes, vuelve a cifrar con otra.
-4. El PDF de las plantillas E&F necesita el `.exe` local; en línea sirven PowerPoint y el PDF de Bolívar.
-5. El puente consulta los lotes de `main` para sugerir el siguiente Rgi y comprobar su unicidad. Conserva también el aviso de números ya usados en el navegador. Las descargas esperan a que la revisión validada esté publicada y el lote exacto aparezca en Pages.
-
-El código público del puente no contiene las plantillas ni las firmas. Consulta [PUENTE_GENERADOR.md](PUENTE_GENERADOR.md) para actualizar la copia local, probar con una API simulada y cifrar el generador con una clave que solo escribes tú.
-
-Las nuevas emisiones guardan también una copia cifrada del archivo en la **Biblioteca**, con búsqueda y recuperación desde otro computador. El Rgi continúa automáticamente desde el último publicado. Consulta [BIBLIOTECA.md](BIBLIOTECA.md) para uso, recuperación y límites.
-
-## Privacidad
-
-- `<meta name="robots" content="noindex">` en las páginas y `robots.txt` para `data/`.
-- Los archivos de `data/` son públicos para quien conozca el nombre del lote: por eso el documento va enmascarado.
-- `robots.txt` solo lo leen los buscadores si está en la **raíz del dominio**. En `usuario.github.io/verificar/` no se lee; ahí protege solo el `noindex` de las páginas.
-
-## Probar en local
-
-```
-python3 -m http.server 8000
-```
-Abre `http://localhost:8000/?c=XXXX-YYYY` con un lote real (la cámara funciona en `localhost`).
+- [Seguridad y límites pendientes](docs/SEGURIDAD.md).
+- [Acceso y mantenimiento del generador](docs/PUENTE_GENERADOR.md).
+- [Biblioteca, búsqueda y eliminación de copias](docs/BIBLIOTECA.md).
+- [Reglas administrativas de GitHub](docs/AJUSTES_GITHUB.md).

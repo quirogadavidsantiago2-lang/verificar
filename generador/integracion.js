@@ -8,39 +8,51 @@ function bridgeMaskDocument(value) {
   return '***' + digits;
 }
 
+function bridgeIsTestMode() {
+  return !!(window.EyfEmissionMode && EyfEmissionMode.isTest());
+}
+
 function bridgeApplyRgiSuggestion(next) {
   const number = Number(next);
   if (!Number.isSafeInteger(number) || number < 1) return;
-  if(window.EyfExperience && EyfExperience.manual()) return;
-  const localNext = Math.max(leerRgi('ef'), leerRgi('bav'), 1);
-  for (const input of [regInicioInput, regInicioBavariaInput]) input.value = String(Math.max(number, localNext));
+  const test = bridgeIsTestMode();
+  if(!test && window.EyfExperience && EyfExperience.manual()) return;
+  for (const input of [regInicioInput, regInicioBavariaInput]) input.value = String(test ? 1 : number);
   updateLivePreview();
 }
 
 async function bridgeBeginEmission(participants) {
-  if (!window.CertBridge || !window.EyfLibrary || !window.EyfVaultCrypto || !window.EyfExperience)
+  const test = bridgeIsTestMode();
+  if (!window.CertBridge || !window.EyfExperience || (!test && (!window.EyfLibrary || !window.EyfVaultCrypto)))
     throw new Error('Abre el generador protegido con tu clave para usar la biblioteca en línea.');
   const template = currentTemplate;
   const usesRgi = template !== 'bolivar' && (template !== 'bavaria' || incluirRegBavaria.checked);
   const rgiInput = template === 'bavaria' ? regInicioBavariaInput : regInicioInput;
-  EyfExperience.stage('review','Comprobando la numeración guardada y los datos del curso…');
-  const remoteNext = await CertBridge.suggestNextRgi();
-  bridgeApplyRgiSuggestion(remoteNext);
-  const localNext = Math.max(leerRgi('ef'), leerRgi('bav'));
-  if (usesRgi && EyfExperience.manual() && localNext && Number(rgiInput.value) < localNext && !confirm(
+  EyfExperience.stage('review',test?'Revisando una prueba local sin publicación ni consumo de Rgi…':'Comprobando la numeración publicada y los datos del curso…');
+  if(test) bridgeApplyRgiSuggestion(1);
+  else bridgeApplyRgiSuggestion(await CertBridge.suggestNextRgi());
+  const localNext = test ? 0 : Math.max(leerRgi('ef'), leerRgi('bav'));
+  if (!test && usesRgi && EyfExperience.manual() && localNext && Number(rgiInput.value) < localNext && !confirm(
     'El último registro usado en este equipo fue Rgi.' + (localNext - 1)
       + '. Vas a empezar en Rgi.' + rgiInput.value + ' y repetirías números ya emitidos. ¿Continuar de todos modos?')) return null;
   const date = courseDate(), hours = horasInput.value.trim(), place = ciudadInput.value.trim(), instructor = instructorNombreInput.value.trim();
   if (!date.valid || !(Number(hours.replace(',', '.')) > 0) || !place || !instructor)
     throw new Error('Completa horas, ciudad, fecha válida e instructor antes de publicar.');
-  const first = Number(rgiInput.value);
+  const first = test ? 1 : Number(rgiInput.value);
   if (usesRgi && (!Number.isSafeInteger(first) || first < 1 || !Number.isSafeInteger(first + participants.length - 1)))
     throw new Error('El registro Rgi inicial debe ser un entero positivo válido.');
   const dateText = (date.second === null ? date.day : date.day + ' y ' + date.second) + ' de ' + monthNames[date.month - 1] + ' de ' + date.year;
   const course = template === 'bolivar' ? cursoInput.value.trim() : cursoInput.value.trim().toUpperCase();
-  const summary = {people:participants,template:templateNames[template],course,place,date:dateText,hours,rgi:usesRgi ? 'Rgi.'+first+' a Rgi.'+(first+participants.length-1) : ''};
+  const summary = {mode:test?'Prueba':'Producción',people:participants,template:templateNames[template],course,place,date:dateText,hours,rgi:usesRgi ? 'Rgi.'+first+' a Rgi.'+(first+participants.length-1)+(test?' (simulados)':'') : ''};
   if (!await EyfExperience.confirm(summary)) { EyfExperience.stage('review','Emisión cancelada. Puedes revisar los datos antes de volver a emitir.');setStatus('Emisión cancelada antes de crear registros.'); return null; }
   const records = participants.map(([name,id],index)=>({n:name,d:bridgeMaskDocument(id),c:course,h:hours,l:place,f:dateText,i:instructor,...(usesRgi?{r:'Rgi.'+(first+index)}:{})}));
+  if(test){
+    if(typeof CertBridge.prepareTest!=='function')throw new Error('Actualiza el generador para preparar pruebas sin publicar.');
+    const batch=await CertBridge.prepareTest(records);
+    if(!batch || batch.test!==true)throw new Error('No se pudo preparar una emisión de prueba segura.');
+    EyfExperience.stage('render','Creando '+participants.length+' certificados de PRUEBA SIN VALIDEZ…');
+    return batch;
+  }
   const batch = await CertBridge.prepare(records);
   const published = await CertBridge.publish(batch);
   EyfExperience.stage('render','Creando '+participants.length+' certificados con sus códigos únicos…');
@@ -48,6 +60,11 @@ async function bridgeBeginEmission(participants) {
 }
 
 async function bridgeFinishEmission(batch, blob, name) {
+  if(batch && batch.test===true){
+    const filename='PRUEBA_NO_VALIDA_'+String(name||'Certificados.pptx').replace(/^PRUEBA_NO_VALIDA_/, '');
+    EyfExperience.stage('done','PRUEBA SIN VALIDEZ: archivo local preparado. No se publicó ningún lote ni se consumieron números Rgi.');
+    downloadCertificate(blob,filename);return;
+  }
   if (!window.EyfLibrary || !window.EyfVaultCrypto) throw new Error('No se puede guardar la copia protegida en línea. No se descargaron certificados.');
   EyfExperience.stage('cloud','Cifrando y guardando una copia de tus archivos en la biblioteca…');
   await EyfLibrary.archive(batch,blob,name,{template:currentTemplate});
@@ -66,7 +83,8 @@ function bridgeDecoratePptxSlide(zip, xml, rels, slideNumber, certificate, templ
     throw new Error('El QR del certificado no es válido.');
   const emu = points => Math.round(points * 12700);
   const top = template === 'bomberos' ? 237 : 247;
-  const left = 641, size = 84, coverLeft = 638, coverWidth = 91, coverHeight = 100;
+  const test = certificate.isTest === true;
+  const size = test ? 70 : 84, left = 641 + (84 - size) / 2, coverLeft = 638, coverWidth = 91, coverHeight = 100;
   let shapeId = Math.max(1, ...Array.from(xml.matchAll(/<p:cNvPr\b[^>]*\bid="(\d+)"/g), m => Number(m[1]))) + 1;
   const relationship = 'rId' + (Math.max(1, ...Array.from(rels.matchAll(/\bId="rId(\d+)"/g), m => Number(m[1]))) + 1);
   const media = 'verificacion-' + slideNumber + '.png';
@@ -91,35 +109,50 @@ function bridgeDecoratePptxSlide(zip, xml, rels, slideNumber, certificate, templ
     + '<a:lstStyle/><a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="es-CO" sz="1000" b="1">'
     + '<a:solidFill><a:srgbClr val="000000"/></a:solidFill><a:latin typeface="Arial"/></a:rPr><a:t>'
     + certificate.code + '</a:t></a:r><a:endParaRPr lang="es-CO" sz="1000"/></a:p></p:txBody></p:sp>';
-  xml = xml.replace('</p:spTree>', white + picture + code + '</p:spTree>');
+  const stamp = !test ? '' : '<p:sp><p:nvSpPr><p:cNvPr id="' + shapeId++ + '" name="Marca de prueba"/>'
+    + '<p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr>' + transform(coverLeft, top + 84, coverWidth, 12)
+    + rect + '<a:noFill/><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"/>'
+    + '<a:lstStyle/><a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="es-CO" sz="700" b="1"><a:solidFill><a:srgbClr val="B42318"/></a:solidFill>'
+    + '<a:latin typeface="Arial"/></a:rPr><a:t>PRUEBA SIN VALIDEZ</a:t></a:r><a:endParaRPr lang="es-CO" sz="700"/></a:p></p:txBody></p:sp>';
+  xml = xml.replace('</p:spTree>', white + picture + code + stamp + '</p:spTree>');
   return {xml, rels};
 }
 
 function bridgeAddBolivarPptx(slide, certificate) {
+  const test = certificate.isTest === true, size = test ? 60 : 76;
   slide.addShape('rect', {x: 639 / 72, y: 285 / 72, w: 84 / 72, h: 97 / 72,
     line: {color: 'FFFFFF', transparency: 100}, fill: {color: 'FFFFFF'}});
-  slide.addImage({data: certificate.qrDataUrl, x: 643 / 72, y: 289 / 72, w: 76 / 72, h: 76 / 72});
-  slide.addText(certificate.code, {x: 640 / 72, y: 365 / 72, w: 82 / 72, h: 12 / 72,
+  slide.addImage({data: certificate.qrDataUrl, x: (643 + (76 - size) / 2) / 72, y: 289 / 72, w: size / 72, h: size / 72});
+  slide.addText(certificate.code, {x: 640 / 72, y: (test ? 351 : 365) / 72, w: 82 / 72, h: 12 / 72,
     fontFace: 'Arial', fontSize: 10, bold: true, color: '000000', align: 'center', margin: 0, breakLine: false});
+  if(test)slide.addText('PRUEBA SIN VALIDEZ',{x:640/72,y:367/72,w:82/72,h:11/72,fontFace:'Arial',fontSize:6.5,bold:true,color:'B42318',align:'center',margin:0,breakLine:false});
 }
 
 async function bridgeAddBolivarPdf(page, document, font, certificate) {
   const {rgb} = PDFLib;
+  const test = certificate.isTest === true, size = test ? 60 : 76;
   const image = await document.embedPng(certificate.qrDataUrl);
   page.drawRectangle({x: 639, y: BOLIVAR_HEIGHT - 285 - 97, width: 84, height: 97, color: rgb(1, 1, 1)});
-  page.drawImage(image, {x: 643, y: BOLIVAR_HEIGHT - 289 - 76, width: 76, height: 76});
+  page.drawImage(image, {x: 643 + (76 - size) / 2, y: BOLIVAR_HEIGHT - 289 - size, width: size, height: size});
   const width = font.widthOfTextAtSize(certificate.code, 10);
-  page.drawText(certificate.code, {x: 681 - width / 2, y: BOLIVAR_HEIGHT - 375,
+  page.drawText(certificate.code, {x: 681 - width / 2, y: BOLIVAR_HEIGHT - (test ? 361 : 375),
     font, size: 10, color: rgb(0, 0, 0)});
+  if(test){const text='PRUEBA SIN VALIDEZ',fontSize=6.5;page.drawText(text,{x:681-font.widthOfTextAtSize(text,fontSize)/2,y:BOLIVAR_HEIGHT-377,font,size:fontSize,color:rgb(.7,.14,.09)});}
 }
 
 document.addEventListener('certbridge:rgi', event => {
   if (!generating) bridgeApplyRgiSuggestion(event.detail.nextRgi);
+});
+document.addEventListener('eyf:emission-mode', event => {
+  if(typeof generating!=='undefined' && generating)return;
+  if(event.detail.test)bridgeApplyRgiSuggestion(1);
+  else if(window.CertBridge && typeof CertBridge.suggestNextRgi==='function')void CertBridge.suggestNextRgi().then(bridgeApplyRgiSuggestion).catch(()=>{});
 });
 // The build injects these declarations before the original application's script.
 // Mount after parsing so all original form bindings exist when the user interacts.
 document.addEventListener('DOMContentLoaded', () => {
   CertBridge.mount();
   // Reads public lot numbers on opening; publication still checks them again.
-  if(typeof CertBridge.suggestNextRgi==='function')void CertBridge.suggestNextRgi().catch(() => {});
+  if(bridgeIsTestMode())bridgeApplyRgiSuggestion(1);
+  else if(typeof CertBridge.suggestNextRgi==='function')void CertBridge.suggestNextRgi().catch(() => {});
 }, {once: true});

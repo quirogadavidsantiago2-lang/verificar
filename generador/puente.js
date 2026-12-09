@@ -4,7 +4,8 @@
   // Cambia la URL del verificador aquí; todos los QR y las consultas a Pages usan esta constante.
   const CONFIG = Object.freeze({
     baseURL: 'https://quirogadavidsantiago2-lang.github.io/verificar/',
-    owner: 'quirogadavidsantiago2-lang', repo: 'verificar', branch: 'main', publicationMode: 'automatic'
+    owner: 'quirogadavidsantiago2-lang', repo: 'verificar', branch: 'main', publicationMode: 'automatic', privacyVersion: 1,
+    privateRepo: 'verificar-privado', reservedLots: ['0WGM','5QQ0','755J','F6KF','JHZJ','NBWI','TEST']
   });
   const TOKEN_KEY = 'verificar.githubToken';
   const ID = /^[A-Z0-9]{4}$/;
@@ -97,7 +98,18 @@
       if ('r' in raw) clean.r = 'Rgi.' + rgiKey(raw.r, legacyRgi);
       return clean;
     }
-    function payload(batch) { return { lote: batch.lote, creado: batch.creado, registros: batch.registros }; }
+    function payload(batch) { return batch.publicPayload || { lote: batch.lote, creado: batch.creado, registros: batch.registros }; }
+    const dataPath=batch=>'data/'+batch.lote+(batch.publicPayload?'.v2':'')+'.json';
+    const dataFiles=batch=>[dataPath(batch),...(batch.publicPayload?['data/'+batch.lote+'.indice.json']:[])];
+    const v2Signature=batch=>stable({index:batch.publicIndex||null,urls:batch.verificationUrls||null});
+    const usedLots=snap=>new Set([...snap.lots.keys(),...(config.reservedLots||[])]);
+    async function sealBatch(batch){
+      if(config.privacyVersion!==2)return;
+      if(!global.EyfRecordsV2)throw new Error('Falta el cifrado de registros. Actualiza el generador.');
+      const sealed=await global.EyfRecordsV2.seal({lote:batch.lote,creado:batch.creado,registros:batch.registros},base.href);
+      batch.publicPayload=sealed.payload;batch.publicIndex=sealed.index;batch.verificationUrls=sealed.urls;
+      for(const item of batch.codes){item.url=sealed.urls[item.registro];item.qrDataUrl=qrPNG(item.url);}
+    }
     function stable(x) {
       if (Array.isArray(x)) return '[' + x.map(stable).join(',') + ']';
       if (object(x)) return '{' + Object.keys(x).sort().map((k) => JSON.stringify(k) + ':' + stable(x[k])).join(',') + '}';
@@ -151,16 +163,19 @@
     }
     async function snapshot() {
       const tree=await repositoryTree();
-      const files = tree.files.filter((f) => /^data\/[^/]+\.json$/.test(f.path));
+      const files = tree.files.filter((f) => /^data\/[A-Z0-9]{4}(?:\.(?:v2|indice))?\.json$/.test(f.path));
+      const loaded=new Map();
       const lots = new Map(), rgis = new Set(), recordIDs = new Set(); let max = 0n, cursor = 0;
       await Promise.all(Array.from({ length: Math.min(4, files.length) }, async () => {
         while (cursor < files.length) {
-          const file = files[cursor++], lote = file.path.slice(5, -5);
+          const file = files[cursor++], lote = file.path.slice(5,9);
           if (!ID.test(lote) || file.type !== 'blob' || file.mode === '120000') throw new Error('Hay un archivo de lote no válido en el repositorio.');
           let blob=dataBlobs.get(file.sha);
           if(!blob){blob=await api('/git/blobs/'+file.sha);if(blob.encoding==='base64'&&typeof blob.content==='string'){if(dataBlobs.size>=2048)dataBlobs.delete(dataBlobs.keys().next().value);dataBlobs.set(file.sha,blob);}}
           if (blob.encoding !== 'base64' || typeof blob.content !== 'string') throw new Error('GitHub no devolvió el lote completo.');
           const data = parse(decode(blob.content));
+          loaded.set(file.path,data);
+          if(/\.(v2|indice)\.json$/.test(file.path))continue;
           if (!object(data) || data.lote !== lote || !object(data.registros)) throw new Error('El formato de un lote existente no es válido.');
           for (const [id, raw] of Object.entries(data.registros)) {
             if (!ID.test(id)) throw new Error('Un registro existente no tiene código válido.');
@@ -175,6 +190,13 @@
           lots.set(lote, data);
         }
       }));
+      for(const file of files.filter(f=>f.path.endsWith('.v2.json'))){
+        const lote=file.path.slice(5,9),value=loaded.get(file.path),index=loaded.get('data/'+lote+'.indice.json');
+        if(lots.has(lote)||!global.EyfRecordsV2||global.EyfRecordsV2.validatePublic(value,index).length)throw new Error('Hay un lote cifrado o índice incompleto.');
+        for(const [id,row] of Object.entries(index.registros)){recordIDs.add(id);if(row.r){const key=rgiKey(row.r);if(rgis.has(key))throw new Error('El repositorio contiene Rgi repetidos.');rgis.add(key);if(BigInt(key)>max)max=BigInt(key);}}
+        lots.set(lote,value);
+      }
+      if(files.some(f=>f.path.endsWith('.indice.json')&&!loaded.has('data/'+f.path.slice(5,9)+'.v2.json')))throw new Error('Hay un índice sin lote cifrado.');
       return { sha: tree.sha, lots, rgis, recordIDs, max };
     }
     const archivePaths=lote=>({metadataPath:'biblioteca/entradas/'+lote+'.eyf',filePath:'biblioteca/archivos/'+lote+'.eyf'});
@@ -198,7 +220,7 @@
     }
     async function listLibrary({withPublished=false}={}){
       const tree=await repositoryTree(),entries=tree.files.filter(f=>/^biblioteca\/entradas\/[A-Z0-9]{4}\.eyf$/.test(f.path)&&f.type==='blob'&&f.mode!=='120000').map(f=>({path:f.path,sha:f.sha,size:f.size||0}));
-      return withPublished?{entries,publishedLots:tree.files.filter(f=>/^data\/[A-Z0-9]{4}\.json$/.test(f.path)&&f.type==='blob'&&f.mode==='100644').map(f=>f.path.slice(5,9))}:entries;
+      return withPublished?{entries,publishedLots:tree.files.filter(f=>/^data\/[A-Z0-9]{4}(?:\.v2)?\.json$/.test(f.path)&&f.type==='blob'&&f.mode==='100644').map(f=>f.path.slice(5,9))}:entries;
     }
     let deletingLibrary = false;
     async function deleteLibrary(meta, {metadataSha, onProgress} = {}) {
@@ -316,15 +338,21 @@
       state.archivePaths=paths;state.archiveShas=expected;
       return {...paths,fileSha:blobs[1].sha};
     }
-    async function resumeArchived(meta,branch=null,draft=null,{signal}={}){
+    async function resumeArchived(meta,branch=null,draft=null,{signal,privateArchive=false}={}){
       const checkAbort=()=>{if(signal&&signal.aborted)throw new Error('Recuperación cancelada.');};checkAbort();
       const data=meta&&(meta.batch||meta.records);if(!object(data)||!ID.test(data.lote||'')||!object(data.registros)||data.lote!==meta.lote||typeof data.creado!=='string')throw new Error('La ficha no contiene un lote recuperable.');
       const records=Object.entries(data.registros).map(([id,r])=>{if(!ID.test(id))throw new Error('Código inválido en el lote recuperado.');return record(r);});
       if(!records.length)throw new Error('El lote recuperado está vacío.');
       const batch={lote:data.lote,creado:data.creado,registros:data.registros,branch:branch||config.branch,codes:Object.keys(data.registros).map(registro=>{const code=data.lote+'-'+registro,url=new URL(base.href);url.searchParams.set('c',code);return {registro,code,url:url.href,qrDataUrl:qrPNG(url.href)};})};
-      const actual=await api('/contents/data/'+batch.lote+'.json?ref='+encodeURIComponent(batch.branch));
+      if(meta.publicPayload){
+        if(!global.EyfRecordsV2||global.EyfRecordsV2.validatePublic(meta.publicPayload,meta.publicIndex).length||!object(meta.verificationUrls))throw new Error('Faltan los datos de recuperación cifrados.');
+        batch.publicPayload=meta.publicPayload;batch.publicIndex=meta.publicIndex;batch.verificationUrls=meta.verificationUrls;
+        for(const item of batch.codes){const u=new URL(meta.verificationUrls[item.registro]);if(u.origin!==base.origin||u.pathname!==base.pathname||u.searchParams.get('c')!==item.code||!/^#k=[A-Za-z0-9_-]{43}$/.test(u.hash))throw new Error('El enlace de recuperación no es válido.');item.url=u.href;item.qrDataUrl=qrPNG(u.href);}
+      }
+      const actual=await api('/contents/'+dataPath(batch)+'?ref='+encodeURIComponent(batch.branch));
       if(actual.encoding!=='base64'||stable(parse(decode(actual.content)))!==stable(payload(batch)))throw new Error('El lote de la ficha no coincide con el publicado.');
-      checkAbort();const state={records,published:true,expected:stable(payload(batch))};states.set(batch,state);
+      checkAbort();const state={records,published:true,expected:stable(payload(batch)),recordSignature:stable(batch.registros),v2Signature:v2Signature(batch)};states.set(batch,state);
+      if(privateArchive){await waitForPublication(batch,{signal});return batch;}
       const paths=archivePaths(batch.lote),tree=await repositoryTree(batch.branch),files=tree.files.filter(f=>f.path===paths.metadataPath||f.path===paths.filePath);
       checkAbort();if(files.length===2&&files.every(f=>f.type==='blob'&&f.mode==='100644')){state.archivePaths=paths;state.archiveShas=Object.fromEntries(files.map(f=>[f.path,f.sha]));}
       else if(draft&&branch)await stageArchive(batch,draft.metadataEnvelope,draft.artifactEnvelope);
@@ -345,30 +373,39 @@
       if (doc) doc.dispatchEvent(new global.CustomEvent('certbridge:rgi', { detail: { nextRgi } }));
       return nextRgi;
     }
+    async function prepareTest(rawRecords){
+      if(!Array.isArray(rawRecords)||!rawRecords.length||rawRecords.length>10000)throw new Error('La prueba debe contener entre 1 y 10000 personas.');
+      const batch={lote:'TEST',creado:now().toISOString(),registros:{},codes:[],test:true},used=new Set();
+      for(const raw of rawRecords){const id=freeID(used);used.add(id);batch.registros[id]=record(raw);const code='TEST-'+id,url=new URL(base.href);url.searchParams.set('c',code);batch.codes.push({registro:id,code,url:url.href,qrDataUrl:qrPNG(url.href),isTest:true});}
+      if(!global.EyfDataRules)throw new Error('Falta la validación local. Actualiza el generador.');
+      const errors=global.EyfDataRules.validarLoteNuevo({lote:batch.lote,creado:batch.creado,registros:batch.registros});if(errors.length)throw new Error(errors.join(' '));
+      return batch;
+    }
     async function prepare(rawRecords) {
       if (!Array.isArray(rawRecords) || !rawRecords.length || rawRecords.length > 1679616) throw new Error('El lote debe contener personas y caber en los códigos de cuatro caracteres.');
       status('Comprobando lotes y números Rgi en main…');
       const records = rawRecords.map((raw) => record(raw)), snap = await snapshot(); noDuplicateRgis(records, snap);
       if (rawRecords.length + snap.recordIDs.size > 1679616) throw new Error('No quedan códigos de registro suficientes.');
-      const batch = { creado: now().toISOString() }; populate(batch, records, new Set(snap.lots.keys()), snap.recordIDs);
-      states.set(batch, { records, prepared: stable(payload(batch)), published: false });
+      const batch = { creado: now().toISOString() }; populate(batch, records, usedLots(snap), snap.recordIDs);await sealBatch(batch);
+      states.set(batch, { records, prepared: stable(payload(batch)), recordSignature:stable(batch.registros), v2Signature:v2Signature(batch), published: false });
       status('Lote preparado. Todavía no se han entregado certificados.'); return batch;
     }
     async function publish(batch) {
       mount();
       if (!token()) { if (!panel.open) panel.showModal(); tokenInput.focus(); throw new Error('Conecta la publicación para guardar los registros y vuelve a generar.'); }
       const state = states.get(batch);
-      if (!state || state.published || state.prepared !== stable(payload(batch))) throw new Error('El lote cambió o ya fue enviado. Prepara un lote nuevo.');
+      if (!state || state.published || state.prepared !== stable(payload(batch)) || state.recordSignature!==stable(batch.registros) || state.v2Signature!==v2Signature(batch)) throw new Error('El lote cambió o ya fue enviado. Prepara un lote nuevo.');
       status('Creando una rama nueva para el lote…');
       for (let attempt = 0; attempt < 5; attempt++) {
         const snap = await snapshot(); noDuplicateRgis(state.records, snap);
-        if (snap.lots.has(batch.lote) || batch.codes.some((item) => snap.recordIDs.has(item.registro)) || attempt) populate(batch, state.records, new Set(snap.lots.keys()), snap.recordIDs);
+        if (snap.lots.has(batch.lote) || batch.codes.some((item) => snap.recordIDs.has(item.registro)) || attempt) {populate(batch, state.records, usedLots(snap), snap.recordIDs);await sealBatch(batch);state.recordSignature=stable(batch.registros);state.v2Signature=v2Signature(batch);}
         const branch = 'certificados/lote-' + batch.lote + '-' + randomID();
         try { await api('/git/refs', { method: 'POST', body: { ref: 'refs/heads/' + branch, sha: snap.sha } }); }
         catch (e) { if (e.status === 422) continue; throw e; }
-        const path = '/contents/data/' + batch.lote + '.json';
+        const path = '/contents/' + dataPath(batch);
         try {
           await api(path, { method: 'PUT', body: { message: 'Publicar lote ' + batch.lote, content: encode(JSON.stringify(payload(batch), null, 2) + '\n'), branch } });
+          if(batch.publicPayload)await api('/contents/data/'+batch.lote+'.indice.json',{method:'PUT',body:{message:'Índice sin datos personales '+batch.lote,content:encode(JSON.stringify(batch.publicIndex)),branch}});
         } catch (e) {
           if (e.status === 409 || e.status === 422) {
             const exists = await api(path + '?ref=' + encodeURIComponent(branch), { allow404: true });
@@ -378,6 +415,7 @@
         }
         const saved = await api(path + '?ref=' + encodeURIComponent(branch));
         if (!saved || saved.encoding !== 'base64' || typeof saved.content !== 'string' || stable(parse(decode(saved.content))) !== stable(payload(batch))) throw new Error('No se pudo confirmar el lote en la rama. No se entregaron certificados.');
+        if(batch.publicPayload){const index=await api('/contents/data/'+batch.lote+'.indice.json?ref='+encodeURIComponent(branch));if(index.encoding!=='base64'||stable(parse(decode(index.content)))!==stable(batch.publicIndex))throw new Error('No se pudo confirmar el índice.');}
         batch.branch = branch;
         batch.compareURL = `https://github.com/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}/compare/${encodeURIComponent(config.branch)}...${encodeURIComponent(branch)}?expand=1`;
         state.published = true; state.expected = stable(payload(batch));
@@ -389,6 +427,7 @@
     }
     async function integrateBatch(batch, snap, cancelled) {
       const state = states.get(batch);
+      if(state.v2Signature!==v2Signature(batch))throw new Error('El índice o los enlaces cambiaron. No se publicará el lote.');
       noDuplicateRgis(state.records, snap);
       const ref = await api('/git/ref/heads/' + encodeURIComponent(batch.branch));
       if (cancelled()) return;
@@ -400,14 +439,15 @@
         await api('/merges', {method: 'POST', body: {base: batch.branch, head: snap.sha}});
         status('Otro lote se publicó primero. Actualizando esta rama y repitiendo la validación…'); return;
       }
-      const allowed=new Set(['data/'+batch.lote+'.json',...Object.values(state.archivePaths||{})]);
+      const allowed=new Set([...dataFiles(batch),...Object.values(state.archivePaths||{})]);
       if (comparison.status !== 'ahead' || !Array.isArray(comparison.files) || comparison.files.length !== allowed.size ||
           comparison.files.some(f=>!allowed.has(f.filename)||f.status!=='added'))
         throw new Error('La rama contiene cambios ajenos al lote. No se publicará automáticamente.');
       if(state.archivePaths){const tree=await repositoryTree(batch.branch);if(tree.sha!==head||Object.entries(state.archiveShas).some(([path,sha])=>!tree.files.some(f=>f.path===path&&f.sha===sha&&f.type==='blob'&&f.mode==='100644')))throw new Error('La copia cifrada cambió en la rama.');}
-      const saved = await api('/contents/data/' + batch.lote + '.json?ref=' + head);
+      const saved = await api('/contents/' + dataPath(batch) + '?ref=' + head);
       if (saved.encoding !== 'base64' || stable(parse(decode(saved.content))) !== state.expected)
         throw new Error('El lote cambió en la rama. Se ha bloqueado su publicación.');
+      if(batch.publicPayload){const index=await api('/contents/data/'+batch.lote+'.indice.json?ref='+head);if(index.encoding!=='base64'||stable(parse(decode(index.content)))!==stable(batch.publicIndex))throw new Error('El índice cambió. No se publicará.');}
       const checks = await api('/commits/' + head + '/check-runs?per_page=100', {publicRead: true});
       if (cancelled()) return;
       const validations = (checks.check_runs || []).filter(c => c.name === 'validar' && c.head_sha === head && c.app && c.app.slug === 'github-actions');
@@ -429,7 +469,7 @@
       status('Registros publicados automáticamente. Esperando la confirmación de Pages…');
     }
     async function checkPublication(batch, expected, cancelled) {
-      if (stable(payload(batch)) !== expected) throw new Error('El lote cambió después de subirlo. No se entregarán certificados.');
+      if (stable(payload(batch)) !== expected || states.get(batch).recordSignature!==stable(batch.registros) || states.get(batch).v2Signature!==v2Signature(batch)) throw new Error('El lote cambió después de subirlo. No se entregarán certificados.');
       const snap = await snapshot(), onMain = snap.lots.get(batch.lote);
       if (cancelled()) return false;
       if (!onMain) {
@@ -444,7 +484,7 @@
         if(Object.entries(state.archiveShas).some(([path,sha])=>!mainTree.files.some(f=>f.path===path&&f.sha===sha&&f.type==='blob'&&f.mode==='100644')))
           throw new Error('El lote está en main pero falta su copia cifrada exacta. No se entregaron certificados.');
       }
-      const url = new URL('data/' + batch.lote + '.json', base); url.searchParams.set('_verificar', String(now().getTime()));
+      const url = new URL(dataPath(batch), base); url.searchParams.set('_verificar', String(now().getTime()));
       let response;
       try { response = await fetcher(url.href, { cache: 'no-store', redirect: 'error' }); }
       catch (_) { if (!cancelled()) status('El lote está en main, pero no se pudo consultar GitHub Pages. Comprueba la conexión y vuelve a intentarlo.'); return false; }
@@ -521,7 +561,7 @@
       doc.body.append(panel); status('');
       return panel;
     }
-    return Object.freeze({ CONFIG: config, mount, setToken, clearToken, suggestNextRgi, prepare, publish, waitForPublication, checkPublicationNow, cancel,stageArchive,listLibrary,listPendingLibrary,readLibraryBlob,readLibraryFile,resumeArchived,deleteLibrary });
+    return Object.freeze({ CONFIG: config, TOKEN_KEY, mount, setToken, clearToken, suggestNextRgi, prepare, prepareTest, publish, waitForPublication, checkPublicationNow, cancel,stageArchive,listLibrary,listPendingLibrary,readLibraryBlob,readLibraryFile,resumeArchived,deleteLibrary });
   }
   const client = create();
   global.CertBridge = Object.freeze({ ...client, create, TOKEN_KEY });

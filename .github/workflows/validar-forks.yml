@@ -1,0 +1,62 @@
+name: Validar contribuciones externas
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validar-fork-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  validar:
+    name: ${{ github.event.pull_request.head.repo.full_name != github.repository && 'validar' || 'validación externa no aplicable' }}
+    # Los PR propios utilizan el check del SHA enviado por push.
+    if: github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - name: Determinar base y alcance
+        id: contexto
+        env:
+          EVENT_NAME: pull_request
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/contexto-validacion.mjs
+      - name: Validar datos, reglas nuevas y biblioteca
+        env:
+          BASE_SHA: ${{ steps.contexto.outputs.base }}
+          HEAD_SHA: ${{ steps.contexto.outputs.head }}
+        run: |
+          node scripts/validate-data.mjs data
+          node scripts/validate-new-data.mjs "$BASE_SHA" "$HEAD_SHA"
+          node scripts/validate-library.mjs biblioteca
+          node scripts/sincronizar-reglas.mjs --check
+          sh scripts/lotes-inmutables.sh "$BASE_SHA" "$HEAD_SHA"
+      - name: Instalar dependencias
+        if: steps.contexto.outputs.solo_datos != 'true'
+        run: npm ci
+      - name: Versión exacta de Playwright
+        id: playwright
+        if: steps.contexto.outputs.solo_datos != 'true'
+        run: node -e "require('node:fs').appendFileSync(process.env.GITHUB_OUTPUT,'version='+require('playwright-core/package.json').version+'\n')"
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        if: steps.contexto.outputs.solo_datos != 'true'
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ steps.playwright.outputs.version }}
+      - name: Preparar Chromium y dependencias del sistema
+        if: steps.contexto.outputs.solo_datos != 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Probar aplicación con datos ficticios
+        if: steps.contexto.outputs.solo_datos != 'true'
+        run: npm test
