@@ -45,10 +45,10 @@ async function encrypt(source){
   const ciphertext=await webcrypto.subtle.encrypt({name:'AES-GCM',iv},key,gzipSync(source));
   return {v:1,alg:'AES-GCM',kdf:'PBKDF2-SHA256',iterations:600000,payload:Buffer.concat([salt,iv,Buffer.from(ciphertext)]).toString('base64')};
 }
-let oldEnvelope,externalEnvelope,modernEnvelope;
-test.beforeAll(async()=>{oldEnvelope=await encrypt(legacySource());externalEnvelope=await encrypt(legacySource({external:true}));modernEnvelope=await encrypt(modernSource());});
+let oldEnvelope,externalEnvelope,modernEnvelope,invalidEnvelope;
+test.beforeAll(async()=>{oldEnvelope=await encrypt(legacySource());externalEnvelope=await encrypt(legacySource({external:true}));modernEnvelope=await encrypt(modernSource());invalidEnvelope=await encrypt(htmlStart+'<p>Fuente sintética sin integración reconocible</p>\n</body>\n</html>');});
 
-async function setup(page,{scenario='',envelope=oldEnvelope,holdRepoRead=0}={}){
+async function setup(page,{scenario='',envelope=oldEnvelope,holdRepoRead=0,acceptedToken=token,holdConnectionInit=false,holdRemember=false}={}){
   const requests=[],apiCalls=[],errors=[];page.on('request',request=>requests.push({url:request.url(),body:request.postData(),headers:request.headers()}));page.on('pageerror',error=>errors.push(error.message));
   const gate={reads:0,pending:false,release:()=>{}};
   await page.route('**/*',async route=>{
@@ -59,7 +59,7 @@ async function setup(page,{scenario='',envelope=oldEnvelope,holdRepoRead=0}={}){
       if(path==='/repos/'+owner+'/'+repo){
         gate.reads++;
         if(gate.reads===holdRepoRead){gate.pending=true;await new Promise(resolve=>{gate.release=resolve;});if(request.failure())return;}
-        if(scenario==='denied'||authorization!=='Bearer '+token){await route.fulfill({status:403,json:{message:'fixture denied'}});return;}
+        if(scenario==='denied'||authorization!=='Bearer '+acceptedToken){await route.fulfill({status:403,json:{message:'fixture denied'}});return;}
         if(scenario==='network'){await route.abort('failed');return;}
         await route.fulfill({json:{private:scenario!=='public',name:repo,owner:{login:owner},permissions:{push:true},default_branch:'main'}});return;
       }
@@ -77,7 +77,16 @@ async function setup(page,{scenario='',envelope=oldEnvelope,holdRepoRead=0}={}){
     if(url.searchParams.get('v')==='biblioteca-1'&&/\/generador\/[^/]+\.js$/.test(url.pathname)){await route.fulfill({contentType:'text/javascript',body:'window.cachedStaleModuleExecuted=true;'});return;}
     const path=resolve(root,'.'+decodeURIComponent(url.pathname.endsWith('/')?url.pathname+'index.html':url.pathname));
     if(!path.startsWith(root+sep)){await route.fulfill({status:403});return;}
-    try{await route.fulfill({contentType:({'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2'})[extname(path)]||'application/octet-stream',body:await readFile(path)});}catch{await route.fulfill({status:404,body:'fixture missing'});}
+    try{
+      let body=await readFile(path);
+      if(path.endsWith(sep+'conexion-local.js')&&(holdConnectionInit||holdRemember)){
+        body=body.toString('utf8')+'\n;(function(){const connection=EyfConnection;window.EyfConnection=Object.freeze({...connection,'
+          +(holdConnectionInit?'exists:async(...args)=>{window.fixtureConnectionInitPending=true;await new Promise(resolve=>{window.fixtureReleaseConnectionInit=resolve;});return connection.exists(...args);},':'')
+          +(holdRemember?'remember:async(...args)=>{window.fixtureRememberPending=true;await new Promise(resolve=>{window.fixtureReleaseRemember=resolve;});try{return await connection.remember(...args);}finally{window.fixtureRememberFinished=true;}},':'')
+          +'});})();';
+      }
+      await route.fulfill({contentType:({'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2'})[extname(path)]||'application/octet-stream',body});
+    }catch{await route.fulfill({status:404,body:'fixture missing'});}
   });
   await page.goto(origin+'/generador/index.html');return {requests,apiCalls,errors,gate};
 }
@@ -144,4 +153,86 @@ test('borrar token dentro de la instalación privada no reabre ni restituye la s
   const state=await setup(page,{holdRepoRead:2});await unlock(page);await expect.poll(()=>state.gate.pending).toBe(true);
   expect(await page.evaluate(()=>!!CertBridge.PRIVATE_CONFIG)).toBe(true);
   await page.locator('#private-clear').click();state.gate.release();await assertCleared(page,state);
+});
+
+async function savedEnvelope(page){
+  return page.evaluate(()=>new Promise((resolve,reject)=>{
+    const request=indexedDB.open('eyf-connection-v1',1);
+    request.onerror=()=>reject(Error('No se pudo leer la fixture cifrada'));
+    request.onsuccess=()=>{const database=request.result,query=database.transaction('connection','readonly').objectStore('connection').get('github');query.onerror=()=>{database.close();reject(Error('No se pudo leer la fixture cifrada'));};query.onsuccess=()=>{resolve(query.result||null);database.close();};};
+  }));
+}
+async function rememberLogin(page){
+  await expect(page.locator('#private-remember')).not.toBeChecked();await page.locator('#private-remember').check();await unlock(page);await expect(page.locator('#private-fixture-ready')).toBeVisible();
+}
+async function enterSaved(page,key=password){await page.locator('#private-password').fill(key);await page.locator('#private-open').click();}
+function assertEncryptedConnection(envelope,credentials=[token]){
+  expect(envelope).toMatchObject({v:1,alg:'AES-GCM',kdf:'PBKDF2-SHA256',iterations:600000});
+  expect(Object.keys(envelope).sort()).toEqual(['v','alg','kdf','iterations','salt','iv','data'].sort());
+  expect(Buffer.from(envelope.salt,'base64')).toHaveLength(16);expect(Buffer.from(envelope.iv,'base64')).toHaveLength(12);
+  expect(Buffer.from(envelope.data,'base64').length).toBeGreaterThan(16);
+  const raw=JSON.stringify(envelope);expect(raw).not.toContain(password);
+  for(const credential of credentials){expect(raw).not.toContain(credential);expect(raw).not.toContain(Buffer.from(credential).toString('base64'));}
+}
+
+test('el acceso espera consultar la conexión local y recordar es opt-in',async({page})=>{
+  const state=await setup(page,{holdConnectionInit:true});await page.waitForFunction(()=>window.fixtureConnectionInitPending);
+  await expect(page.locator('#private-open')).toBeDisabled();expect(state.apiCalls).toEqual([]);
+  await page.evaluate(()=>fixtureReleaseConnectionInit());await expect(page.locator('#private-open')).toBeEnabled();
+  await expect(page.locator('#private-connection')).toBeVisible();await expect(page.locator('#private-remember')).not.toBeChecked();await expect(page.locator('#private-saved')).toBeHidden();
+  expect(await savedEnvelope(page)).toBeNull();expect(state.errors).toEqual([]);
+});
+
+test('recordar cifra el token y otra pestaña entra solo con la contraseña',async({browser})=>{
+  const context=await browser.newContext(),first=await context.newPage();await setup(first);await rememberLogin(first);
+  assertEncryptedConnection(await savedEnvelope(first));expect(await first.evaluate(()=>Object.keys(localStorage))).toEqual([]);await first.close();
+  const next=await context.newPage(),state=await setup(next);await expect(next.locator('#private-open')).toBeEnabled();
+  expect(await next.evaluate(()=>sessionStorage.getItem(CertBridge.TOKEN_KEY))).toBeNull();
+  await expect(next.locator('#private-saved')).toBeVisible();await expect(next.locator('#private-connection')).toBeHidden();await expect(next.locator('#private-token')).toBeHidden();expect(state.apiCalls).toEqual([]);
+  await enterSaved(next);await expect(next.locator('#private-fixture-ready')).toBeVisible();
+  expect(await next.evaluate(()=>sessionStorage.getItem(CertBridge.TOKEN_KEY))).toBe(token);expect(await next.evaluate(()=>Object.keys(localStorage))).toEqual([]);
+  assertEncryptedConnection(await savedEnvelope(next));expect(state.errors).toEqual([]);await context.close();
+});
+
+test('sin optar por recordar no se conserva una conexión entre pestañas',async({browser})=>{
+  const context=await browser.newContext(),first=await context.newPage();await setup(first);await expect(first.locator('#private-remember')).not.toBeChecked();await unlock(first);await expect(first.locator('#private-fixture-ready')).toBeVisible();
+  expect(await savedEnvelope(first)).toBeNull();await first.close();
+  const next=await context.newPage(),state=await setup(next);await expect(next.locator('#private-open')).toBeEnabled();await expect(next.locator('#private-connection')).toBeVisible();await expect(next.locator('#private-token')).toHaveValue('');await expect(next.locator('#private-saved')).toBeHidden();expect(state.apiCalls).toEqual([]);await context.close();
+});
+
+test('una clave incorrecta para la conexión recordada no realiza solicitudes API',async({browser})=>{
+  const context=await browser.newContext(),first=await context.newPage();await setup(first);await rememberLogin(first);await first.close();
+  const next=await context.newPage(),state=await setup(next);await expect(next.locator('#private-saved')).toBeVisible();await enterSaved(next,'clave-local-equivocada');
+  await expect(next.locator('#private-open')).toBeEnabled();await expect(next.locator('#private-status')).not.toHaveText('');await expect(next.locator('#private-fixture-ready')).toHaveCount(0);
+  expect(state.apiCalls).toEqual([]);expect(await next.evaluate(()=>sessionStorage.getItem(CertBridge.TOKEN_KEY))).toBeNull();expect(await next.evaluate(()=>typeof EyfVaultCrypto)).toBe('undefined');
+  assertEncryptedConnection(await savedEnvelope(next));expect(state.errors).toEqual([]);await context.close();
+});
+
+test('olvidar la conexión elimina el cifrado persistente y la sesión',async({browser})=>{
+  const context=await browser.newContext(),first=await context.newPage();await setup(first);await rememberLogin(first);await first.close();
+  const next=await context.newPage(),state=await setup(next);await expect(next.locator('#private-saved')).toBeVisible();await next.locator('#private-clear').click();await assertCleared(next,state);
+  await expect(next.locator('#private-connection')).toBeVisible();await expect(next.locator('#private-saved')).toBeHidden();expect(await savedEnvelope(next)).toBeNull();await next.close();
+  const last=await context.newPage();await setup(last);await expect(last.locator('#private-open')).toBeEnabled();await expect(last.locator('#private-token')).toBeVisible();await expect(last.locator('#private-saved')).toBeHidden();expect(await last.evaluate(()=>sessionStorage.getItem(CertBridge.TOKEN_KEY))).toBeNull();await context.close();
+});
+
+test('cambiar el token reemplaza la conexión cifrada solo tras un acceso correcto',async({browser})=>{
+  const replacement='github_pat_PRIVATE_LOADER_FIXTURE_UPDATED',context=await browser.newContext(),first=await context.newPage();await setup(first);await rememberLogin(first);const previous=await savedEnvelope(first);await first.close();
+  const next=await context.newPage();await setup(next,{acceptedToken:replacement});await expect(next.locator('#private-saved')).toBeVisible();
+  await enterSaved(next);await expect(next.locator('#private-open')).toBeEnabled();await expect(next.locator('#private-status')).not.toHaveText('');await expect(next.locator('#private-fixture-ready')).toHaveCount(0);expect(await savedEnvelope(next)).toEqual(previous);
+  await next.locator('#private-change').click();await expect(next.locator('#private-connection')).toBeVisible();
+  await next.locator('#private-remember').check();await unlock(next,{credential:replacement});await expect(next.locator('#private-fixture-ready')).toBeVisible();const updated=await savedEnvelope(next);assertEncryptedConnection(updated,[token,replacement]);expect(updated.iv).not.toBe(previous.iv);expect(updated.data).not.toBe(previous.data);await next.close();
+  const last=await context.newPage(),state=await setup(last,{acceptedToken:replacement});await expect(last.locator('#private-saved')).toBeVisible();await enterSaved(last);await expect(last.locator('#private-fixture-ready')).toBeVisible();
+  expect(await last.evaluate(()=>sessionStorage.getItem(CertBridge.TOKEN_KEY))).toBe(replacement);expect(state.requests.filter(request=>new URL(request.url).hostname==='api.github.com').every(request=>request.headers.authorization==='Bearer '+replacement)).toBe(true);expect(state.errors).toEqual([]);await context.close();
+});
+
+for(const failure of ['denied','password','transform'])test('recordar no guarda una conexión si falla '+failure,async({page})=>{
+  const state=await setup(page,{scenario:failure==='denied'?'denied':'',envelope:failure==='transform'?invalidEnvelope:oldEnvelope});
+  await page.locator('#private-remember').check();await unlock(page,{key:failure==='password'?'otra-clave-local':password});
+  await expect(page.locator('#private-open')).toBeEnabled();await expect(page.locator('#private-status')).not.toHaveText('');await expect(page.locator('#private-fixture-ready')).toHaveCount(0);expect(await savedEnvelope(page)).toBeNull();expect(state.errors).toEqual([]);
+});
+
+test('olvidar durante el guardado impide una conexión que termine de persistirse tarde',async({page})=>{
+  const state=await setup(page,{holdRemember:true});await page.locator('#private-remember').check();await unlock(page);await page.waitForFunction(()=>window.fixtureRememberPending);
+  await page.locator('#private-clear').click();await expect(page.locator('#private-status')).toContainText('Token retirado');
+  await page.evaluate(()=>fixtureReleaseRemember());await page.waitForFunction(()=>window.fixtureRememberFinished);await assertCleared(page,state);expect(await savedEnvelope(page)).toBeNull();
 });

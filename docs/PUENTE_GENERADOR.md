@@ -54,3 +54,5 @@ Las pruebas usan fixtures y APIs simuladas; no publican emisiones reales. Las pr
 Los QR locales se generan con qrcode-generator MIT y el verificador distribuye jsQR con su licencia. No se cambian las plantillas ni firmas para marcar las pruebas: el sello queda dentro de su recuadro QR.
 
 Consulta [BIBLIOTECA.md](BIBLIOTECA.md), [SEGURIDAD.md](SEGURIDAD.md) y [AJUSTES_GITHUB.md](AJUSTES_GITHUB.md). El historial público previo no fue purgado ni reescrito.
+
+Conexión recordada y acceso con solo la clave: [guía de conexión](CONEXION.md).
