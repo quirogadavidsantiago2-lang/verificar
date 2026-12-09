@@ -16,7 +16,7 @@
     bar.hidden=false;bar.dataset.state=name;
     const index=labels.findIndex(x=>x[0]===name);
     if(index>=0)bar.querySelectorAll('[data-stage]').forEach((el,i)=>{el.dataset.state=i<index||name==='done'?'done':i===index?'active':'pending';});
-    detail.setAttribute('role',name==='error'?'alert':'status');detail.textContent=message||'';
+    detail.setAttribute('role',name==='error'?'alert':'status');detail.style.whiteSpace=name==='error'?'pre-line':'';detail.textContent=message||'';
   }
   function mount(){
     if(dialog)return;

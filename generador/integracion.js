@@ -21,10 +21,42 @@ function bridgeApplyRgiSuggestion(next) {
   updateLivePreview();
 }
 
+function bridgeReviewEmission(participants) {
+  const rules=window.EyfDataRules;
+  if(!rules || typeof rules.nombrePersonaValido!=='function')
+    throw new Error('Actualiza esta página para cargar la revisión de participantes.');
+  if(!Array.isArray(participants) || !participants.length)
+    throw new Error('Participantes: carga al menos una persona antes de emitir.');
+  if(participants.length>10000)throw new Error('Participantes: divide el archivo en lotes de hasta 10 000 personas.');
+  const issues=[],documents=new Map();
+  const date=courseDate(),hours=horasInput.value.trim(),place=ciudadInput.value.trim(),instructor=instructorNombreInput.value.trim();
+  const course=currentTemplate==='bolivar'?cursoInput.value.trim():cursoInput.value.trim().toUpperCase();
+  const dateText=date.valid?(date.second===null?date.day:date.day+' y '+date.second)+' de '+monthNames[date.month-1]+' de '+date.year:'';
+  if(!course)issues.push('Curso: escribe el nombre de la capacitación.');
+  if(!/^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(hours) || !Number.isFinite(Number(hours.replace(',','.'))) || Number(hours.replace(',','.'))<=0)
+    issues.push('Horas: escribe un número positivo, por ejemplo 8 o 1,5.');
+  if(!place)issues.push('Ciudad: escribe dónde se realizó el curso.');
+  if(!instructor)issues.push('Instructor: escribe el nombre del instructor.');
+  if(!date.valid || !rules.fechaCursoValida(dateText))
+    issues.push(date.valid&&date.second!==null&&date.second<=date.day?'Fecha: el segundo día debe ser posterior al primero. Para una sola fecha, desactiva «Dos días».':'Fecha: selecciona un día, mes y año reales.');
+  for(const [index,participant] of participants.entries()){
+    const [name,id]=Array.isArray(participant)?participant:[],label='Participante '+(index+1);
+    if(!rules.nombrePersonaValido(name))issues.push(label+': revisa el nombre; usa un solo espacio entre palabras y evita comillas o &. Los apóstrofos entre letras sí se admiten.');
+    const digits=typeof id==='string'?id.replace(/\D/g,''):'';
+    if(!digits)issues.push(label+': falta un documento con dígitos.');
+    else if(documents.has(digits))issues.push(label+': el documento está repetido respecto al participante '+documents.get(digits)+'. Conserva una sola fila por persona.');
+    else documents.set(digits,index+1);
+  }
+  if(issues.length)throw new Error('Revisa los datos antes de emitir:\n'+issues.slice(0,10).join('\n')+(issues.length>10?'\nHay '+(issues.length-10)+' observaciones adicionales; revisa el archivo de participantes.':''));
+  return {course,hours,place,instructor,dateText};
+}
+
 async function bridgeBeginEmission(participants) {
   const test = bridgeIsTestMode();
   if (!window.CertBridge || !window.EyfExperience || (!test && (!window.EyfLibrary || !window.EyfVaultCrypto)))
     throw new Error('Abre el generador protegido con tu clave para usar la biblioteca en línea.');
+  // Catch input errors before any network request or irreversible new batch.
+  const {course,hours,place,instructor,dateText}=bridgeReviewEmission(participants);
   const template = currentTemplate;
   const usesRgi = template !== 'bolivar' && (template !== 'bavaria' || incluirRegBavaria.checked);
   const rgiInput = template === 'bavaria' ? regInicioBavariaInput : regInicioInput;
@@ -35,14 +67,9 @@ async function bridgeBeginEmission(participants) {
   if (!test && usesRgi && EyfExperience.manual() && localNext && Number(rgiInput.value) < localNext && !confirm(
     'El último registro usado en este equipo fue Rgi.' + (localNext - 1)
       + '. Vas a empezar en Rgi.' + rgiInput.value + ' y repetirías números ya emitidos. ¿Continuar de todos modos?')) return null;
-  const date = courseDate(), hours = horasInput.value.trim(), place = ciudadInput.value.trim(), instructor = instructorNombreInput.value.trim();
-  if (!date.valid || !(Number(hours.replace(',', '.')) > 0) || !place || !instructor)
-    throw new Error('Completa horas, ciudad, fecha válida e instructor antes de publicar.');
   const first = test ? 1 : Number(rgiInput.value);
   if (usesRgi && (!Number.isSafeInteger(first) || first < 1 || !Number.isSafeInteger(first + participants.length - 1)))
     throw new Error('El registro Rgi inicial debe ser un entero positivo válido.');
-  const dateText = (date.second === null ? date.day : date.day + ' y ' + date.second) + ' de ' + monthNames[date.month - 1] + ' de ' + date.year;
-  const course = template === 'bolivar' ? cursoInput.value.trim() : cursoInput.value.trim().toUpperCase();
   const summary = {mode:test?'Prueba':'Producción',people:participants,template:templateNames[template],course,place,date:dateText,hours,rgi:usesRgi ? 'Rgi.'+first+' a Rgi.'+(first+participants.length-1)+(test?' (simulados)':'') : ''};
   if (!await EyfExperience.confirm(summary)) { EyfExperience.stage('review','Emisión cancelada. Puedes revisar los datos antes de volver a emitir.');setStatus('Emisión cancelada antes de crear registros.'); return null; }
   const records = participants.map(([name,id],index)=>({n:name,d:bridgeMaskDocument(id),c:course,h:hours,l:place,f:dateText,i:instructor,...(usesRgi?{r:'Rgi.'+(first+index)}:{})}));

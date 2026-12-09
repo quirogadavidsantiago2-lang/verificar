@@ -24,15 +24,21 @@ function fechaCursoValida(value) {
   const match = /^(\d{1,2})(?: y (\d{1,2}))? de ([a-z]+)(?: de)? (\d{4})$/i.exec(value);
   if (!match) return false;
   const month = meses.indexOf(match[3].toLowerCase()) + 1, year = +match[4];
-  return fechaCalendarioValida(year, month, +match[1]) && (!match[2] || fechaCalendarioValida(year, month, +match[2]));
+  return fechaCalendarioValida(year, month, +match[1]) && (!match[2] || (+match[2] > +match[1] && fechaCalendarioValida(year, month, +match[2])));
+}
+function nombrePersonaValido(value) {
+  if (typeof value !== 'string' || !value.trim() || value !== value.trim()) return false;
+  // An apostrophe inside a surname is part of the name, not a quoted phrase.
+  const text = value.normalize('NFC').replace(/(?<=\p{L})['’](?=\p{L})/gu, '');
+  return !/\s{2,}|["'`´«»“”„‟‘’‚‛&]|[\p{Cc}\p{Cf}]/u.test(text);
 }
 function validarRegistroNuevo(row) {
   const errors = [];
   if (!esObjeto(row)) return ['Cada registro debe ser un objeto.'];
   if (Object.keys(row).some(key => ![...campos,'r'].includes(key))) errors.push('El registro contiene campos no permitidos.');
   for (const key of campos) if (key !== 'h' && (typeof row[key] !== 'string' || !row[key].trim())) errors.push('Falta un campo obligatorio de texto.');
-  if (typeof row.n === 'string' && (row.n !== row.n.trim() || /\s{2,}|["'`´«»“”„‟‘’‚‛&]|[\p{Cc}\p{Cf}]/u.test(row.n)))
-    errors.push('El nombre no admite espacios repetidos, comillas, & ni caracteres de control.');
+  if (typeof row.n === 'string' && !nombrePersonaValido(row.n))
+    errors.push('El nombre no admite espacios repetidos, comillas, & ni caracteres de control; el apóstrofo se admite solo entre letras.');
   if (typeof row.d !== 'string' || !/^\*{3}\d{1,3}$/.test(row.d)) errors.push('El documento debe estar enmascarado con los últimos tres dígitos.');
   const hours = typeof row.h === 'number' ? row.h : typeof row.h === 'string' && /^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(row.h) ? Number(row.h.replace(',', '.')) : NaN;
   if (!Number.isFinite(hours) || hours <= 0) errors.push('Las horas deben ser un número positivo.');
@@ -69,5 +75,5 @@ function validarAnulados(value, existeCodigo = () => true) {
   return [...new Set(errors)];
 }
 
-global.EyfDataRules=Object.freeze({esObjeto,fechaCalendarioValida,fechaISOValida,fechaCursoValida,validarRegistroNuevo,validarLoteNuevo,validarAnulados});
+global.EyfDataRules=Object.freeze({esObjeto,fechaCalendarioValida,fechaISOValida,fechaCursoValida,nombrePersonaValido,validarRegistroNuevo,validarLoteNuevo,validarAnulados});
 })(globalThis);

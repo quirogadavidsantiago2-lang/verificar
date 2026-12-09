@@ -4,9 +4,9 @@ El generador cifrado está en `quirogadavidsantiago2-lang/verificar-privado`, ru
 
 ## Abrir y emitir
 
-1. Cierra las pestañas anteriores y revoca sus tokens.
+1. Abre el generador actualizado con tu clave habitual y tu conexión actual.
 2. Abre `/generador/` del sitio público. Su entrada pequeña solicita un fine-grained token limitado a **verificar** y **verificar-privado**, con **Contents: Read and write**, y tu contraseña habitual.
-3. El token solo se conserva en `sessionStorage`. La carga privada se abre en memoria; no contiene el token ni incorpora la contraseña.
+3. La conexión se conserva automáticamente cifrada en este equipo; el token activo utiliza memoria y `sessionStorage`. En las siguientes visitas basta tu clave. La carga privada se abre en memoria; no contiene el token ni incorpora la contraseña. Consulta [Conexión automática](CONEXION.md).
 4. La aplicación abre en **MODO PRUEBA**. La emisión local no consulta GitHub ni consume Rgi; genera códigos TEST, sello PRUEBA SIN VALIDEZ y un archivo `PRUEBA_NO_VALIDA_…`. Abrir inicialmente la carga privada sí requiere red.
 5. Para emitir certificados reales, desmarca la prueba y confirma **Producción** en el resumen. El Rgi remoto es la autoridad; tras la limpieza, el siguiente es 1002. El ajuste manual conserva su advertencia.
 
