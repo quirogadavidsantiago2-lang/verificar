@@ -1,9 +1,10 @@
 /* Puente local generador → verificador. No contiene plantillas, firmas ni credenciales. */
 (function (global) {
   'use strict';
-  // Cambia la URL del verificador aquí; todos los QR y las consultas a Pages usan esta constante.
+  // La sede gratuita usa su propio verificador. La sede anterior conserva sus enlaces.
+  const FREE_SITE = 'https://grupo-eyf.pages.dev';
   const CONFIG = Object.freeze({
-    baseURL: 'https://quirogadavidsantiago2-lang.github.io/verificar/',
+    baseURL: global.location && global.location.origin === FREE_SITE ? FREE_SITE + '/' : 'https://quirogadavidsantiago2-lang.github.io/verificar/',
     owner: 'quirogadavidsantiago2-lang', repo: 'verificar', branch: 'main', publicationMode: 'automatic', privacyVersion: 1,
     privateRepo: 'verificar-privado', reservedLots: ['0WGM','5QQ0','755J','F6KF','JHZJ','NBWI','TEST']
   });
