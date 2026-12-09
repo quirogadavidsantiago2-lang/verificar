@@ -4,7 +4,7 @@ Las fichas y archivos cifrados están en `quirogadavidsantiago2-lang/verificar-p
 
 ## Acceso y emisiones
 
-Cierra las pestañas antiguas, revoca el token usado con ellas y abre el acceso público pequeño `/generador/`. Introduce la misma contraseña y un fine-grained token limitado a **verificar** y **verificar-privado**, con **Contents: Read and write**. Solo se conserva en `sessionStorage`.
+Cierra las pestañas antiguas y abre el acceso público pequeño `/generador/`. Introduce la misma contraseña y un fine-grained token limitado a **verificar** y **verificar-privado**, con **Contents: Read and write**. Puedes conservar una copia cifrada con **Recordar conexión en este equipo**; después solo necesitas tu clave en ese navegador.
 
 La aplicación abre en **MODO PRUEBA**. Esas emisiones son locales, no consumen Rgi ni crean entradas en la biblioteca. Para una emisión real, desmarca la prueba y confirma Producción. La siguiente numeración parte de Rgi.1002 después de retirar los seis lotes de prueba; el ajuste manual conserva su aviso.
 
@@ -36,3 +36,5 @@ Git conserva versiones anteriores: eliminar la copia actual no purga el historia
 Las pruebas de plantillas privadas se omiten sin `GENERADOR_LOCAL`; las demás usan fixtures públicas y transporte simulado. Nunca subas HTML descifrado, firmas, archivos personales, tokens o claves como artefactos de pruebas.
 
 Consulta [PUENTE_GENERADOR.md](PUENTE_GENERADOR.md), [SEGURIDAD.md](SEGURIDAD.md) y [AJUSTES_GITHUB.md](AJUSTES_GITHUB.md).
+
+Conexión recordada y acceso con solo la clave: [guía de conexión](CONEXION.md).

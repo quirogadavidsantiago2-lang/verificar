@@ -29,7 +29,7 @@ El verificador, sus módulos y los archivos v2 cifrados son públicos. Los índi
 
 La contraseña actual se mantiene por decisión expresa; no se recomienda como patrón para nuevas claves. El mínimo de 14 caracteres corresponde a cifrados futuros. Cambiar únicamente la clave del acceso no recifra la biblioteca: una futura rotación requiere ambas cosas y una prueba de recuperación antes de sustituir copias.
 
-Cierra pestañas antiguas y revoca el token usado con ellas. El nuevo fine-grained token debe limitarse a **verificar** y **verificar-privado**, con **Contents: Read and write** y caducidad corta. Se mantiene solo en `sessionStorage`, nunca en archivos, logs, capturas o chat. La contraseña se utiliza en memoria; no sustituye la autorización de GitHub.
+Puedes reutilizar tu token actual, incluido uno sin vencimiento. Cierra las pestañas antiguas. El fine-grained token debe limitarse a **verificar** y **verificar-privado**, con **Contents: Read and write** El token sin vencimiento también es compatible. El token activo se mantiene en memoria y `sessionStorage`. Si marcas Recordar conexión, solo su sobre cifrado se conserva en IndexedDB; nunca en archivos, logs, localStorage, capturas o chat. La contraseña se utiliza en memoria; no sustituye la autorización de GitHub.
 
 El QR v2 usa `?c=LOTE-REG#k=CLAVE_BASE64URL`. La clave aleatoria de 32 bytes se representa mediante 43 caracteres base64url. El fragmento no forma parte de la petición HTTP del archivo, pero el navegador puede leerlo: no debe enviarse a analítica ni registrarse el enlace completo.
 
@@ -52,9 +52,11 @@ La biblioteca privada guarda sus fichas y archivos cifrados. Se comprueban el ta
 ## Pendientes operativos
 
 - Mantener consciente la decisión de conservar la clave anterior: el riesgo de una clave corta persiste. Una rotación futura será una operación independiente, no una tarea ya realizada ni pendiente de introducir la clave en este despliegue.
-- Cerrar versiones antiguas del generador y revocar sus tokens; usar el acceso y permisos nuevos.
+- Cerrar versiones antiguas del generador y comprobar el acceso a ambos repositorios; puedes conservar tu token actual.
 - Revisar periódicamente colaboradores, caducidad de tokens y opciones de detección de secretos, sin asumir cambios administrativos no comprobados.
 - Comprobar cámara física y ejecutable PDF de E&F; las pruebas de plantillas privadas se omiten sin `GENERADOR_LOCAL`.
 - Cualquier limpieza del historial requiere una decisión separada. Esta revisión no hace force-push ni promete eliminar copias previas.
 
 Las pruebas de cierre cubren validadores, cifrado, publicación y recuperación con APIs simuladas. El ruleset main está activo y verificado; consulta [AJUSTES_GITHUB.md](AJUSTES_GITHUB.md). Uso diario: [PUENTE_GENERADOR.md](PUENTE_GENERADOR.md) y [BIBLIOTECA.md](BIBLIOTECA.md).
+
+Conexión recordada y acceso con solo la clave: [guía de conexión](CONEXION.md).
