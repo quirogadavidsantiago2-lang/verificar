@@ -24,7 +24,8 @@ test('diez certificados reales: publicación automática y diez QR descargados',
   const slides=await pptxQRCodes(readFileSync(await download.path()));expect(slides).toHaveLength(10);
   const urls=Object.keys(batch.registros).map(id=>'https://quirogadavidsantiago2-lang.github.io/verificar/?c='+batch.lote+'-'+id).sort();
   expect(slides.flatMap(s=>s.decoded.filter(u=>urls.includes(u))).sort()).toEqual(urls);
-  expect(Object.values(batch.registros).map(r=>r.r)).toEqual(Array.from({length:10},(_,i)=>'Rgi.'+(1006+i)));
+  const assigned=new Map(Object.values(batch.registros).map(row=>[row.n,row.r]));
+  expect(Array.from({length:10},(_,i)=>assigned.get('PERSONA DE PRUEBA '+i))).toEqual(Array.from({length:10},(_,i)=>'Rgi.'+(1006+i)));
   await expect(page.locator('#regInicio')).toHaveValue('1016');
   await assertArchive(page,state,download,batch);
   expect(state.errors).toEqual([]);expect(state.api.unexpected).toEqual([]);

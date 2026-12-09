@@ -87,6 +87,11 @@ test('el HTML público no incluye la carga cifrada, contraseña ni plantillas',a
   const {apiCalls,errors}=await setup(page);await expect(page.locator('#private-form')).toBeVisible();expect(apiCalls).toEqual([]);
   const html=await page.content();expect(html).not.toContain('id="d"');expect(html).not.toContain(oldEnvelope.payload);expect(html).not.toContain('private-fixture-ready');expect(html).not.toContain(password);expect(errors).toEqual([]);
 });
+test('el acceso privado cabe en pantallas de 320, 390 y 1365 píxeles',async({page})=>{
+  const state=await setup(page);
+  for(const width of [320,390,1365]){await page.setViewportSize({width,height:844});const box=await page.locator('main').boundingBox();expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(width);expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);}
+  expect(state.apiCalls).toEqual([]);expect(state.errors).toEqual([]);
+});
 for(const [name,source]of [['antiguo',()=>oldEnvelope],['con puente externo antiguo',()=>externalEnvelope],['moderno con módulos incrustados',()=>modernEnvelope]])test('abre generador '+name+' conservando el almacenamiento privado y modo prueba',async({page})=>{
   const state=await setup(page,{envelope:source()});await unlock(page);await expect(page.locator('#private-fixture-ready')).toBeVisible();await expect(page.locator('#eyf-library-open')).toBeVisible();await expect(page.locator('#eyf-test-mode')).toBeChecked();
   const result=await page.evaluate(()=>({privateConfig:CertBridge.PRIVATE_CONFIG,privacy:CertBridge.CONFIG.privacyVersion,test:EyfEmissionMode.isTest(),crypto:typeof EyfVaultCrypto.encrypt,staleBridge:window.staleBridgeExecuted||false,staleIntegrator:window.staleIntegratorExecuted||false,staleModules:window.staleModules||[],passwordFields:document.querySelectorAll('input[type=password]').length,localKeys:Object.keys(localStorage),session:{...sessionStorage},html:document.documentElement.innerHTML}));
