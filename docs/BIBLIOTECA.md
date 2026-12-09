@@ -4,7 +4,7 @@ Las fichas y archivos cifrados están en `quirogadavidsantiago2-lang/verificar-p
 
 ## Acceso y emisiones
 
-Cierra las pestañas antiguas y abre el acceso público pequeño `/generador/`. Introduce la misma contraseña y un fine-grained token limitado a **verificar** y **verificar-privado**, con **Contents: Read and write**. Puedes conservar una copia cifrada con **Recordar conexión en este equipo**; después solo necesitas tu clave en ese navegador.
+Abre el acceso público pequeño `/generador/` con tu misma contraseña. La conexión se conserva automáticamente cifrada en ese navegador. Si el equipo aún no está conectado, pulsa **Configurar conexión una sola vez** y usa tu token actual, limitado a **verificar** y **verificar-privado**, con **Contents: Read and write**. Si el token ya estaba en la sesión, se migra sin volver a pegarlo.
 
 La aplicación abre en **MODO PRUEBA**. Esas emisiones son locales, no consumen Rgi ni crean entradas en la biblioteca. Para una emisión real, desmarca la prueba y confirma Producción. La siguiente numeración parte de Rgi.1002 después de retirar los seis lotes de prueba; el ajuste manual conserva su aviso.
 

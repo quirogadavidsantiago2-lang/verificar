@@ -3,26 +3,36 @@
   'use strict';
   const form=document.getElementById('private-form'),tokenInput=document.getElementById('private-token'),password=document.getElementById('private-password'),button=document.getElementById('private-open'),status=document.getElementById('private-status');
   const original=global.CertBridge,owner=original.CONFIG.owner,repo=original.CONFIG.privateRepo,apiRoot='https://api.github.com/repos/'+encodeURIComponent(owner)+'/'+encodeURIComponent(repo);
-  const tokenKey=original.TOKEN_KEY,connection=global.EyfConnection,connectionFields=document.getElementById('private-connection'),savedNotice=document.getElementById('private-saved'),remember=document.getElementById('private-remember'),change=document.getElementById('private-change');
-  let unlockTicket=0,unlockController=null,opening=false,ready=false,savedMode=false,localAvailable=!!connection;
+  const tokenKey=original.TOKEN_KEY,connection=global.EyfConnection,connectionFields=document.getElementById('private-connection'),savedNotice=document.getElementById('private-saved'),change=document.getElementById('private-change');
+  let unlockTicket=0,unlockController=null,opening=false,ready=false,connectionMode='none',sessionToken='',localAvailable=!!connection;
   function closeAccess(){delete global.EyfVaultCrypto;global.CertBridge=original;}
-  function showConnection(saved){savedMode=saved;connectionFields.hidden=saved;savedNotice.hidden=!saved;change.hidden=!saved;tokenInput.required=!saved;tokenInput.disabled=saved;if(saved){tokenInput.value='';remember.checked=true;}}
-  try{tokenInput.value=sessionStorage.getItem(tokenKey)||'';}catch{}
-  change.onclick=()=>{if(opening)return;showConnection(false);tokenInput.focus();status.textContent='Puedes actualizar la conexión usando tu mismo token.';};
-  document.getElementById('private-clear').onclick=async()=>{unlockTicket++;if(unlockController)unlockController.abort();try{sessionStorage.removeItem(tokenKey);}catch{}tokenInput.value='';password.value='';closeAccess();showConnection(false);remember.checked=false;status.textContent='Token retirado de esta sesión.';try{if(connection)await connection.clear();localAvailable=!!connection;remember.disabled=!localAvailable||opening;status.textContent='Token retirado de esta sesión. Conexión olvidada en este equipo.';}catch{status.textContent='Token retirado de esta sesión. No se pudo borrar la conexión guardada; revisa el almacenamiento de este navegador.';}};
+  function showConnection(mode){
+    connectionMode=mode;const configuring=mode==='configure';
+    connectionFields.hidden=!configuring;savedNotice.hidden=configuring;change.hidden=configuring;
+    tokenInput.required=configuring;tokenInput.disabled=!configuring;tokenInput.value='';
+    change.textContent=mode==='none'?'Configurar conexión una sola vez':'Cambiar conexión';
+    change.setAttribute('aria-expanded',String(configuring));
+    savedNotice.textContent=mode==='saved'?'Conexión guardada en este equipo. Entra con tu clave habitual.':mode==='session'?'Tu conexión actual se conservará automáticamente al entrar. Solo escribe tu clave.':'Este equipo aún no tiene conexión. Configúrala una sola vez; después entrarás solo con tu clave.';
+  }
+  try{sessionToken=sessionStorage.getItem(tokenKey)||'';}catch{}
+  change.onclick=()=>{if(opening)return;showConnection('configure');tokenInput.focus();status.textContent='Usa tu mismo token, incluido uno sin vencimiento. La conexión se guardará automáticamente al entrar.';};
+  document.getElementById('private-clear').onclick=async()=>{unlockTicket++;if(unlockController)unlockController.abort();try{sessionStorage.removeItem(tokenKey);}catch{}sessionToken='';password.value='';closeAccess();showConnection('none');status.textContent='Token retirado de esta sesión.';try{if(connection)await connection.clear();localAvailable=!!connection;status.textContent='Token retirado de esta sesión. Conexión olvidada en este equipo.';}catch{status.textContent='Token retirado de esta sesión. No se pudo borrar la conexión guardada; revisa el almacenamiento de este navegador.';}};
   const initialTicket=unlockTicket;
-  Promise.resolve().then(()=>connection?connection.exists():false).then(saved=>{if(initialTicket===unlockTicket)showConnection(saved);}).catch(()=>{localAvailable=false;status.textContent='Este navegador no permite recordar la conexión. Puedes entrar con el token para esta sesión.';}).finally(()=>{ready=true;button.disabled=opening;remember.disabled=!localAvailable||opening;});
+  Promise.resolve().then(()=>connection?connection.exists():false).then(saved=>{if(initialTicket===unlockTicket)showConnection(saved?'saved':sessionToken?'session':'none');}).catch(()=>{localAvailable=false;showConnection(sessionToken?'session':'none');status.textContent='Permite el almacenamiento de este sitio en tu navegador para conservar la conexión.';}).finally(()=>{ready=true;button.disabled=opening;change.disabled=opening;});
   function decode(value){if(typeof value!=='string'||value.length>20*1024*1024)throw Error('La copia cifrada es demasiado grande.');return Uint8Array.from(atob(value.replace(/\s/g,'')),c=>c.charCodeAt(0));}
   form.onsubmit=async event=>{
-    event.preventDefault();if(opening||!ready)return;opening=true;
+    event.preventDefault();if(opening||!ready)return;
+    if(connectionMode==='none'){showConnection('configure');tokenInput.focus();status.textContent='Conecta este equipo una sola vez con tu mismo token. La clave que escribiste se conserva.';return;}
+    opening=true;
     const ticket=++unlockTicket,controller=new AbortController();unlockController=controller;
     const current=()=>ticket===unlockTicket&&!controller.signal.aborted;
     const checkCurrent=()=>{if(!current())throw new DOMException('Acceso cancelado.','AbortError');};
-    button.disabled=true;remember.disabled=true;change.disabled=true;status.textContent='Comprobando el acceso al repositorio privado…';
-    let token=tokenInput.value.trim(),passphrase=password.value;
-    const retain=localAvailable&&remember.checked;
+    button.disabled=true;change.disabled=true;status.textContent='Comprobando el acceso al repositorio privado…';
+    const mode=connectionMode;
+    let token=mode==='session'?sessionToken:tokenInput.value.trim(),passphrase=password.value;
     try{
-      if(savedMode){status.textContent='Abriendo tu conexión guardada…';token=await connection.unlock(passphrase,{signal:controller.signal});checkCurrent();}
+      if(!localAvailable)throw Error('Permite el almacenamiento de este sitio para guardar la conexión automáticamente y vuelve a abrir esta página.');
+      if(mode==='saved'){status.textContent='Abriendo tu conexión guardada…';token=await connection.unlock(passphrase,{signal:controller.signal});checkCurrent();}
       if(!/^github_pat_[A-Za-z0-9_]+$/.test(token))throw Error('Conecta un fine-grained token con acceso a verificar y verificar-privado.');
       const get=async path=>{checkCurrent();const response=await fetch(apiRoot+path,{headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+token,'X-GitHub-Api-Version':'2022-11-28'},cache:'no-store',redirect:'error',signal:controller.signal});checkCurrent();if(!response.ok)throw Error('GitHub no autorizó el acceso privado. Revisa que el token incluya ambos repositorios y Contents: Read and write.');const value=await response.json();checkCurrent();return value;};
       const info=await get('');if(info.private!==true||info.owner.login!==owner||info.name!==repo)throw Error('El almacenamiento debe ser privado. No se abrirá una copia pública.');
@@ -53,14 +63,14 @@
       // Una copia ya integrada tampoco puede reinstalar un cliente público ni una integración antigua.
       html=html.replace(/<script data-certbridge-build="generador\/(?:puente|integracion|biblioteca|experiencia|diseno|registros-v2|reglas-datos|almacen-privado|modo-emision)\.js">[\s\S]*?<\/script>/g,'');
       if(!html.includes('\n</head>\n')||!html.includes('\n</body>\n</html>'))throw Error('Esta versión del generador requiere actualizar su estructura antes de abrirse.');
-      html=html.replace('\n</head>\n','<script src="integracion.js?v=cliente-1"><\/script><script src="biblioteca.js?v=cliente-1"><\/script><script src="experiencia.js?v=cliente-1"><\/script><link rel="stylesheet" href="../assets/portal.css?v=cliente-1">\n</head>\n');
-      html=html.replace('\n</body>\n</html>','<script src="modo-emision.js?v=cliente-1"><\/script><script src="diseno.js?v=cliente-1"><\/script>\n</body>\n</html>');
+      html=html.replace('\n</head>\n','<script src="integracion.js?v=permanente-1"><\/script><script src="biblioteca.js?v=permanente-1"><\/script><script src="experiencia.js?v=permanente-1"><\/script><link rel="stylesheet" href="../assets/portal.css?v=permanente-1">\n</head>\n');
+      html=html.replace('\n</body>\n</html>','<script src="modo-emision.js?v=permanente-1"><\/script><script src="diseno.js?v=permanente-1"><\/script>\n</body>\n</html>');
       checkCurrent();
-      if(retain){status.textContent='Recordando la conexión cifrada en este equipo…';await connection.remember(token,passphrase,{signal:controller.signal});checkCurrent();}
-      else if(connection){await connection.clear();checkCurrent();}
+      // Una conexión ya abierta sigue cifrada: evita volver a derivar y escribir la misma credencial en cada visita.
+      if(mode!=='saved'){status.textContent='Guardando tu conexión cifrada en este equipo…';await connection.remember(token,passphrase,{signal:controller.signal});checkCurrent();}
       passphrase='';
       checkCurrent();document.open();document.write(html);document.close();
     }catch(error){password.value='';closeAccess();if(current())status.textContent=error.message||'No se pudo abrir el generador privado.';else{try{sessionStorage.removeItem(tokenKey);}catch{}}}
-    finally{passphrase='';opening=false;if(unlockController===controller)unlockController=null;button.disabled=false;remember.disabled=!localAvailable;change.disabled=false;}
+    finally{passphrase='';token='';opening=false;if(unlockController===controller)unlockController=null;button.disabled=false;change.disabled=false;}
   };
 })(window);

@@ -13,7 +13,7 @@ Está activo y verificado el ruleset **Protección main · E&F**, ID `29081573`,
 
 ## Tokens y cuenta
 
-Cierra las pestañas anteriores y revoca el token usado con ellas. El acceso actual requiere un fine-grained token limitado a **verificar** y **verificar-privado**, con **Contents: Read and write** y caducidad corta; el flujo documentado limita su duración a 90 días. Solo se conserva en `sessionStorage`, nunca en archivos o chat.
+El acceso actual admite tu token existente, incluido uno sin vencimiento, limitado a **verificar** y **verificar-privado**, con **Contents: Read and write**. Se utiliza en memoria y `sessionStorage`; una copia cifrada se conserva automáticamente en este equipo después de entrar correctamente. No se publica en el repositorio. Consulta [Conexión automática](CONEXION.md). No es necesario crear otro token por un límite de duración de la aplicación.
 
 La contraseña anterior se conserva por instrucción del propietario. La migración al repositorio privado no fue una rotación. El requisito de mínimo 14 caracteres corresponde a futuros cifrados, no al acceso actual.
 

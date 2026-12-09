@@ -10,6 +10,7 @@
     noencontrado: ['aviso', 'No encontramos este certificado', 'El código no aparece en nuestros registros. Revisa que esté completo y sin errores. Si es correcto y sigue sin aparecer, comunícate con E&F Grupo Empresarial para confirmarlo.'],
     offline: ['error', 'Sin conexión', 'No hay conexión a internet. Conéctate y vuelve a intentarlo; se reintenta solo al recuperar la señal.'],
     red: ['error', 'No pudimos consultar el certificado', 'Parece un problema de conexión. Revisa tu internet e inténtalo de nuevo.'],
+    tiempo: ['error', 'La consulta está tardando demasiado', 'No pudimos completar la comprobación en 15 segundos. Revisa tu conexión y pulsa Reintentar. Todavía no se ha confirmado la validez del certificado.'],
     datos: ['error', 'No pudimos leer el registro', 'El archivo del lote tiene un problema. Inténtalo más tarde o avisa a E&F Grupo Empresarial.'],
     clave: ['aviso', 'No pudimos abrir el certificado protegido', 'Usa el enlace completo de su código QR. La clave falta, es incorrecta o el registro protegido está dañado.'],
     enlace: ['aviso', 'Necesitas el enlace completo', 'Este certificado protege los datos de su titular. Escanea el QR original o pega su enlace completo. El código impreso por sí solo no permite consultarlo.'],
@@ -132,12 +133,22 @@
   }
   async function consultar(codigo) {
     invalidarConsulta(); const yo = ticket, controller = new AbortController(); peticion = controller;
+    let deadline;
+    const clearDeadline = () => { if (deadline !== undefined) { clearTimeout(deadline); deadline = undefined; } };
+    controller.signal.addEventListener('abort', clearDeadline, { once: true });
+    try {
     ultimoCodigo = codigo;
     const [, lote, reg] = CODIGO.exec(codigo);
     mostrar('cargando');
     if (lote === 'TEST') return error('test', codigo);
     const fragment = new URLSearchParams(location.hash.slice(1)), protegido = fragment.has('k'), clave = fragment.get('k');
     if (protegido && (fragment.getAll('k').length !== 1 || !/^[A-Za-z0-9_-]{43}$/.test(clave))) return error('clave', codigo);
+    // Un único límite incluye lote, descifrado y estado de anulaciones. Al vencer,
+    // invalida la consulta para que una respuesta tardía no cambie el resultado.
+    deadline = setTimeout(() => {
+      if (yo !== ticket) return;
+      invalidarConsulta(); error('tiempo', codigo);
+    }, 15000);
     const fetchOptions = { cache: 'no-store', signal: controller.signal, referrerPolicy: 'no-referrer', credentials: 'omit', redirect: 'error' };
     let r;
     try { r = await fetch('data/' + lote + (protegido ? '.v2.json' : '.json'), fetchOptions); }
@@ -182,6 +193,10 @@
       return;
     }
     valido(codigo, x, fechaRespuesta(estado, r));
+    } finally {
+      clearDeadline(); controller.signal.removeEventListener('abort', clearDeadline);
+      if (peticion === controller) peticion = null;
+    }
   }
 
   // ---- Escáner ----
@@ -222,7 +237,23 @@
     flujo = nuevoFlujo;
     const v = $('video');
     v.srcObject = flujo;
-    await v.play().catch(() => {});
+    let videoDeadline;
+    try {
+      // El permiso ya se concedió. No dejes la cámara encendida indefinidamente
+      // si el navegador nunca termina de iniciar la reproducción del vídeo.
+      await Promise.race([
+        v.play(),
+        new Promise((_, reject) => { videoDeadline = setTimeout(() => reject(new DOMException('El vídeo no comenzó.', 'TimeoutError')), 10000); })
+      ]);
+    }
+    catch (_) {
+      if (solicitud === solicitudCamara) {
+        cerrarEscaner();
+        aviso('No se pudo mostrar la cámara. Vuelve a intentarlo o pega el enlace completo del certificado.');
+        $('btn-escanear').focus();
+      } else nuevoFlujo.getTracks().forEach((p) => p.stop());
+      return;
+    } finally { clearTimeout(videoDeadline); }
     if (solicitud !== solicitudCamara) return;
     $('escaner-msg').textContent = 'Apunta la cámara al código QR.';
     $('escaner').hidden = false; $('btn-escanear').hidden = true; $('btn-escanear').disabled = false;

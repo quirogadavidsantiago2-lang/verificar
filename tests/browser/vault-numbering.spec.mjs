@@ -39,6 +39,7 @@ async function numberingPage(browserOrContext,cloud){
     for(const method of ['suggestNextRgi','prepare','publish','waitForPublication'])CertBridge[method]=(...args)=>window.__cloudVaultCall({method,args});
     CertBridge.mount=()=>{};
   });
+  await page.addScriptTag({path:resolve(import.meta.dirname,'../../generador/reglas-datos.js')});
   await page.addScriptTag({path:process.env.VAULT_EXPERIENCE_SCRIPT||resolve(import.meta.dirname,'../../generador/experiencia.js')});
   await page.addScriptTag({path:process.env.VAULT_INTEGRATION_SCRIPT||resolve(import.meta.dirname,'../../generador/integracion.js')});
   return page;

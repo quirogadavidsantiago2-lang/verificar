@@ -49,6 +49,7 @@ async function setup(page, { template = 'normal', format = 'pptx', includeBavari
   });
   const api = await mockGitHub(page, options);
   await page.goto('http://127.0.0.1:4174/generador-local'); await page.waitForFunction(() => typeof CertBridge === 'object' && typeof setTemplate === 'function');
+  await page.addScriptTag({path:join(root,'generador/reglas-datos.js')});
   // Use the same real crypto/library/confirmation code as the unlocked page.
   // Only archive transport is replaced: the separate transport suite exercises Git blobs/trees/commits.
   await page.addScriptTag({path:join(root,'generador/cripto-biblioteca.js')});

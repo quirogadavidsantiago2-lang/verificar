@@ -8,7 +8,7 @@ Aplicación estática en [GitHub Pages](https://quirogadavidsantiago2-lang.githu
 
 1. Cierra las pestañas de versiones anteriores. Puedes reutilizar tu token actual, incluido uno sin vencimiento.
 2. Abre el [acceso al generador](https://quirogadavidsantiago2-lang.github.io/verificar/generador/). Es una página pública pequeña, sin las plantillas ni la carga cifrada.
-3. Introduce un fine-grained token limitado a **verificar** y **verificar-privado**, con **Contents: Read and write**, y tu contraseña habitual. El token se usa en `sessionStorage`. Marca **Recordar conexión en este equipo** para conservar una copia cifrada que se abre con tu clave.
+3. Entra con tu contraseña habitual. La conexión se guarda automáticamente cifrada en este equipo. Si aún no existe, pulsa **Configurar conexión una sola vez** e introduce tu mismo fine-grained token, limitado a **verificar** y **verificar-privado**, con **Contents: Read and write**. Un token que ya esté en la sesión se conserva sin volver a pegarlo. Consulta la [guía de conexión](docs/CONEXION.md).
 4. El generador abre en **MODO PRUEBA**: la emisión es local, no publica, no consulta la numeración remota ni consume Rgi. La apertura inicial del generador sí necesita acceso a GitHub.
 5. Para emitir de verdad, desmarca la prueba y revisa **Producción** en el resumen. Se comprueban la numeración, la validación, la publicación y el archivo privado antes de descargar.
 
