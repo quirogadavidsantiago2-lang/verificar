@@ -2,7 +2,7 @@
 import {test,expect} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {readFileSync,mkdtempSync,writeFileSync,rmSync} from 'node:fs';
+import {readFileSync,mkdtempSync,writeFileSync,rmSync,mkdirSync} from 'node:fs';
 import {resolve,join,sep} from 'node:path';
 import {tmpdir} from 'node:os';
 import {spawnSync} from 'node:child_process';
@@ -96,10 +96,17 @@ for(const [template,format] of [['normal','pptx'],['bavaria','pptx'],['bomberos'
   test.setTimeout(90000);const {api,errors,external}=await setup(page,template,format);
   const event=page.waitForEvent('download');await page.locator('#genBtn').click();await expect(page.locator('#eyf-confirm')).toBeVisible();await expect(page.locator('#eyf-confirm-details')).toContainText('Producción');await page.locator('#eyf-confirm-submit').click();
   const download=await event,bytes=readFileSync(await download.path());
+  // Optional private evidence stays outside the repository and is never a CI artifact.
+  if(process.env.EYF_PRIVATE_ARTIFACT_DIR){const destination=resolve(process.env.EYF_PRIVATE_ARTIFACT_DIR);expect(destination.startsWith(root+sep)||destination===root).toBe(false);mkdirSync(destination,{recursive:true});writeFileSync(join(destination,template+'.'+format),bytes);}
   const result=await page.evaluate(()=>({payload:fixtureV2Batch.publicPayload,index:fixtureV2Batch.publicIndex,codes:fixtureV2Batch.codes,archives:fixtureArchiveCalls}));
   expect(api.main).toBe(true);expect(result.archives).toBe(1);expect(result.codes).toHaveLength(3);validatePair(result.payload,result.index);
   const urls=result.codes.map(item=>item.url).sort();for(const url of urls)expect(new URL(url).hash).toMatch(/^#k=[A-Za-z0-9_-]{43}$/);
-  if(format==='pptx'){const slides=await pptxQRCodes(bytes);expect(slides).toHaveLength(3);expect(slides.flatMap(slide=>slide.decoded.filter(url=>urls.includes(url))).sort()).toEqual(urls);}
+  if(format==='pptx'){const slides=await pptxQRCodes(bytes);expect(slides).toHaveLength(3);expect(slides.flatMap(slide=>slide.decoded.filter(url=>urls.includes(url))).sort()).toEqual(urls);
+    const text=slides.map(slide=>[...slide.xml.matchAll(/<a:t(?:\s[^>]*)?>([\s\S]*?)<\/a:t>/g)].map(match=>match[1]).join('')).join('\n');
+    // Bolívar formats the same full document with thousands separators.
+    const digits=text.replace(/(?<=\d)[.,](?=\d)/g,'');
+    for(const [,document]of people){expect(digits).toContain(document);expect(text).not.toContain('***'+document.slice(-3));}
+  }
   else{const pdf=await pdfQRCodes(bytes);expect(pdf.pages).toBe(3);expect(pdf.decoded.filter(url=>urls.includes(url)).sort()).toEqual(urls);}
   const publicFiles=api.publicFiles();expect(publicFiles.map(([path])=>path).sort()).toEqual(['data/'+result.payload.lote+'.indice.json','data/'+result.payload.lote+'.v2.json']);
   const published=JSON.stringify(publicFiles);for(const [name,document] of people){expect(published).not.toContain(name);expect(published).not.toContain(document);expect(published).not.toContain('***'+document.slice(-3));}

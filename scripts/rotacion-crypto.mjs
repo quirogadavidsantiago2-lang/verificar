@@ -6,13 +6,23 @@ export const bytes64=s=>{if(typeof s!=='string'||s.length>100*1024*1024||!/^(?:[
 export const passwordOK=p=>typeof p==='string'&&p.length>=14&&!/^\d+$/.test(p)&&!/^(.)\1+$/.test(p);
 async function base(password){return crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveKey']);}
 async function key(material,salt){return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:ITER,hash:'SHA-256'},material,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);}
-export async function rotateEncrypted(generatorHTML,entries,oldPassword,newPassword){
+export function generatorPayload(input){
+  let value=input;
+  if(typeof input==='string'){
+    const match=/<script id="d" type="text\/plain">([A-Za-z0-9+/=]+)<\/script>/.exec(input);
+    if(match)return match[1];
+    try{value=JSON.parse(input);}catch{throw Error('La copia de origen no tiene un formato compatible.');}
+  }
+  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length!==5||value.v!==1||value.alg!=='AES-GCM'||value.kdf!=='PBKDF2-SHA256'||value.iterations!==ITER||typeof value.payload!=='string')throw Error('La copia de origen no tiene un formato compatible.');
+  return value.payload;
+}
+export async function rotateEncrypted(generatorSource,entries,oldPassword,newPassword){
   if(!passwordOK(newPassword)||oldPassword===newPassword)throw Error('Usa una frase nueva de al menos 14 caracteres, preferiblemente 4 o 5 palabras aleatorias.');
-  const match=/<script id="d" type="text\/plain">([A-Za-z0-9+/=]+)<\/script>/.exec(generatorHTML);
-  if(!match||!Array.isArray(entries))throw Error('La copia de origen no tiene un formato compatible.');
+  const generator=generatorPayload(generatorSource);
+  if(!Array.isArray(entries))throw Error('La copia de origen no tiene un formato compatible.');
   const oldBase=await base(oldPassword),newBase=await base(newPassword),salt=crypto.getRandomValues(new Uint8Array(16)),newKey=await key(newBase,salt),cache=new Map();
   async function oldKey(s){const id=b64(s);if(!cache.has(id))cache.set(id,await key(oldBase,s));return cache.get(id);}
-  const source=bytes64(match[1]);if(source.length<44)throw Error('El generador cifrado está incompleto.');
+  const source=bytes64(generator);if(source.length<44)throw Error('El generador cifrado está incompleto.');
   let compressed;
   try{compressed=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:source.slice(16,28)},await oldKey(source.slice(0,16)),source.slice(28)));}
   catch{throw Error('La clave anterior no abre el generador o la copia está dañada.');}
