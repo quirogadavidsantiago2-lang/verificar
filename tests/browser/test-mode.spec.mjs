@@ -10,7 +10,7 @@ const people=words.map((word,index)=>['PERSONA FICTICIA '+word,'***'+String(inde
 const slideXml='<?xml version="1.0"?><p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name="Fixture sin firmas"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld></p:sld>';
 const slideRels='<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>';
 
-async function setup(browser,{failure='',dropCloud=false,mode=true}={}){
+async function setup(browser,{failure='',dropCloud=false,mode=true,numericIds=false}={}){
   const page=await browser.newPage(),network=[];
   await page.route('**/*',route=>{
     const request=route.request(),url=new URL(request.url());
@@ -21,8 +21,9 @@ async function setup(browser,{failure='',dropCloud=false,mode=true}={}){
   await page.addScriptTag({path:join(root,'vendor/qrcode-generator.js')});
   await page.addScriptTag({path:join(root,'generador/reglas-datos.js')});
   await page.addScriptTag({path:join(root,'generador/puente.js')});
-  await page.evaluate(({failure,dropCloud})=>{
-    const real=CertBridge;
+  await page.evaluate(({failure,dropCloud,numericIds})=>{
+    let digit=9;
+    const real=numericIds?CertBridge.create({randomBytes:bytes=>{bytes.fill(26+digit--);return bytes;}}):CertBridge;
     window.fixtureCalls={test:0,remote:0,prepare:0,publish:0,archive:0,wait:0,mark:0,saved:[],downloads:[],warnings:0,order:[]};
     localStorage.setItem('fixture.rgi.ef','5000');localStorage.setItem('fixture.rgi.bav','6000');
     Object.assign(window,{currentTemplate:'normal',generating:false,regInicioInput:document.getElementById('regInicio'),regInicioBavariaInput:document.getElementById('regInicioBavaria'),incluirRegBavaria:{checked:true},
@@ -43,7 +44,7 @@ async function setup(browser,{failure='',dropCloud=false,mode=true}={}){
     };
     window.EyfVaultCrypto={};window.EyfLibrary={archive:async()=>{fixtureCalls.archive++;fixtureCalls.order.push('archive');if(failure==='archive')throw Error('La copia privada no se pudo guardar.');},markPublished:async()=>{fixtureCalls.mark++;}};
     if(dropCloud){delete window.EyfVaultCrypto;delete window.EyfLibrary;}
-  },{failure,dropCloud});
+  },{failure,dropCloud,numericIds});
   if(mode)await page.addScriptTag({path:join(root,'generador/modo-emision.js')});
   await page.addScriptTag({path:join(root,'generador/experiencia.js')});
   await page.addScriptTag({path:join(root,'generador/integracion.js')});
@@ -61,12 +62,14 @@ async function finish(page,bytes=new Uint8Array([1,2,3])){
 
 test('diez certificados de prueba: QR y sello, descarga local y ningún consumo o publicación',async({browser})=>{
   test.setTimeout(90000);
-  const {page,network}=await setup(browser,{dropCloud:true});
+  const {page,network}=await setup(browser,{dropCloud:true,numericIds:true});
   await expect(page.locator('#eyf-test-mode')).toBeChecked();await expect(page.locator('#eyf-mode-status')).toContainText('MODO PRUEBA — no se publica ni consume Rgi');
   await begin(page);await expect(page.locator('#eyf-confirm-details')).toContainText('Prueba');
   const batch=await confirm(page);expect(batch.test).toBe(true);expect(batch.lote).toBe('TEST');expect(batch.codes).toHaveLength(10);
   expect(new Set(batch.codes.map(item=>item.code)).size).toBe(10);expect(batch.codes.every(item=>item.isTest&&/^TEST-[A-Z0-9]{4}$/.test(item.code))).toBe(true);
-  expect(Object.values(batch.registros).map(row=>row.r)).toEqual(words.map((_,index)=>'Rgi.'+(index+1)));
+  // Numeric object keys are enumerated numerically; certificate order is held by codes.
+  expect(batch.codes.map(item=>item.registro)).toEqual(['9999','8888','7777','6666','5555','4444','3333','2222','1111','0000']);
+  expect(batch.codes.map(item=>({n:batch.registros[item.registro].n,r:batch.registros[item.registro].r}))).toEqual(words.map((word,index)=>({n:'PERSONA FICTICIA '+word,r:'Rgi.'+(index+1)})));
   const slides=await page.evaluate(({xml,rels})=>(fixtureEmission.then(batch=>batch.codes.map((certificate,index)=>{
     const media=[];const zip={file:(path,bytes)=>{let text='';for(let start=0;start<bytes.length;start+=32768)text+=String.fromCharCode(...bytes.subarray(start,start+32768));media.push({path,base64:btoa(text)});}};
     return {...bridgeDecoratePptxSlide(zip,xml,rels,index+1,certificate,'normal'),media};
