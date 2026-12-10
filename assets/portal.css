@@ -2,6 +2,9 @@
 @font-face{font-family:EyfSans;src:url(fonts/ibm-plex-sans-latin-600-normal.woff2) format('woff2');font-weight:600 900;font-display:swap}
 :root{--eyf-navy:#102e42;--eyf-red:#d72830;--eyf-ink:#163246;--eyf-muted:#657987;--eyf-line:#dde5e9;--eyf-paper:#f4f7f8}
 body.eyf-portal,body[data-eyf-app=generator]{margin:0;background:var(--eyf-paper);color:var(--eyf-ink);font-family:EyfSans,'Segoe UI',sans-serif;color-scheme:light}
+/* El portal mantiene la paleta E&F también cuando el sistema prefiere modo oscuro. */
+body.eyf-portal{--eyf-muted:#536d7d;--bg:var(--eyf-paper);--surface:#fff;--line:var(--eyf-line);--muted:var(--eyf-muted);--text:var(--eyf-ink);--ok:#245b43;--ok-bg:#edf5f1;--aviso:var(--eyf-navy);--aviso-bg:#edf3f6;--error:#a51f29;--error-bg:#fff2f3;--sec:var(--eyf-navy);--sec-hover:#e5edf0;--foco:var(--eyf-navy);--trazo:#fff;--nota:var(--eyf-navy)}
+.eyf-portal .demo-banner{background:#fff2f3;color:#a51f29;border-bottom-color:#edd5d8}
 .eyf-nav{max-width:1240px;min-height:96px;margin:auto;padding:18px 32px;display:flex;align-items:center;justify-content:space-between;gap:20px}
 .eyf-brand{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--eyf-ink)}.eyf-brand img{width:60px;height:60px;object-fit:contain}.eyf-brand strong{font-size:22px;letter-spacing:-.6px;display:block}.eyf-brand small{display:block;font-size:10px;letter-spacing:2px;font-weight:600;text-transform:uppercase;color:var(--eyf-muted)}
 .eyf-links{display:flex;align-items:center;gap:8px}.eyf-links a{color:var(--eyf-muted);font-weight:600;font-size:13px;text-decoration:none;padding:10px 15px;border-radius:10px}.eyf-links a[aria-current=page]{color:var(--eyf-navy);background:#e5edf0}.eyf-links a:hover{color:var(--eyf-red)}

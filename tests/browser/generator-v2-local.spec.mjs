@@ -80,7 +80,7 @@ async function setup(page,template,format){
     setTemplate(template);rows=people;cursoInput.value='CURSO SINTETICO';horasInput.value='20';ciudadInput.value='CIUDAD SINTETICA';diaInput.value='9';mesInput.value='diciembre';anioInput.value='2026';instructorNombreInput.value='INSTRUCTOR SINTETICO';incluirRegBavaria.checked=true;
     document.getElementById('exportFormat').value=format;goToStep(5);renderPreview();checkReady();
   },{template,format,people,token});
-  await page.locator('#eyf-test-mode').uncheck();await expect(page.locator('#genBtn')).toBeEnabled();
+  await expect(page.locator('#eyf-test-mode')).toHaveCount(0);expect(await page.evaluate(()=>EyfEmissionMode.isTest())).toBe(false);await expect(page.locator('#genBtn')).toBeEnabled();
   return {api,errors,external};
 }
 

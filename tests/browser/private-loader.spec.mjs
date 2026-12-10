@@ -67,7 +67,7 @@ async function setup(page,{scenario='',envelope=oldEnvelope,holdRepoRead=0,accep
       if(path==='/repos/'+owner+'/'+repo+'/git/commits/'+head){await route.fulfill({json:{tree:{sha:tree}}});return;}
       if(path==='/repos/'+owner+'/'+repo+'/git/trees/'+tree){await route.fulfill({json:{truncated:scenario==='truncated',tree:scenario==='missing'?[]:[{path:'generador/carga.eyf',type:'blob',mode:'100644',sha:blob}]}});return;}
       if(path==='/repos/'+owner+'/'+repo+'/git/blobs/'+blob){await route.fulfill({json:{encoding:'base64',content:Buffer.from(JSON.stringify(envelope)).toString('base64')}});return;}
-      // Leer la numeración pública sigue siendo válido, aunque el modo prueba evita esta consulta al abrir.
+      // El acceso puede consultar la numeración pública sin escribir registros.
       if(path==='/repos/'+owner+'/verificar/git/ref/heads/main'){await route.fulfill({json:{object:{sha:head}}});return;}
       if(path==='/repos/'+owner+'/verificar/git/commits/'+head){await route.fulfill({json:{tree:{sha:tree}}});return;}
       if(path==='/repos/'+owner+'/verificar/git/trees/'+tree){await route.fulfill({json:{truncated:false,tree:[]}});return;}
@@ -102,13 +102,13 @@ test('el acceso privado cabe en pantallas de 320, 390 y 1365 píxeles',async({pa
   for(const width of [320,390,1365]){await page.setViewportSize({width,height:844});const box=await page.locator('main').boundingBox();expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(width);expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);}
   expect(state.apiCalls).toEqual([]);expect(state.errors).toEqual([]);
 });
-for(const [name,source]of [['antiguo',()=>oldEnvelope],['con puente externo antiguo',()=>externalEnvelope],['moderno con módulos incrustados',()=>modernEnvelope]])test('abre generador '+name+' conservando el almacenamiento privado y modo prueba',async({page})=>{
-  const state=await setup(page,{envelope:source()});await unlock(page);await expect(page.locator('#private-fixture-ready')).toBeVisible();await expect(page.locator('#eyf-library-open')).toBeVisible();await expect(page.locator('#eyf-test-mode')).toBeChecked();
+for(const [name,source]of [['antiguo',()=>oldEnvelope],['con puente externo antiguo',()=>externalEnvelope],['moderno con módulos incrustados',()=>modernEnvelope]])test('abre generador '+name+' conservando el almacenamiento privado y emisión real',async({page})=>{
+  const state=await setup(page,{envelope:source()});await unlock(page);await expect(page.locator('#private-fixture-ready')).toBeVisible();await expect(page.locator('#eyf-library-open')).toBeVisible();await expect(page.locator('#eyf-test-mode')).toHaveCount(0);
   const result=await page.evaluate(()=>({privateConfig:CertBridge.PRIVATE_CONFIG,privacy:CertBridge.CONFIG.privacyVersion,test:EyfEmissionMode.isTest(),crypto:typeof EyfVaultCrypto.encrypt,staleBridge:window.staleBridgeExecuted||false,staleIntegrator:window.staleIntegratorExecuted||false,staleModules:window.staleModules||[],passwordFields:document.querySelectorAll('input[type=password]').length,localKeys:Object.keys(localStorage),session:{...sessionStorage},html:document.documentElement.innerHTML}));
-  expect(result.privateConfig).toEqual({owner,repo});expect(result.privacy).toBe(2);expect(result.test).toBe(true);expect(result.crypto).toBe('function');expect(result.staleBridge).toBe(false);expect(result.staleIntegrator).toBe(false);expect(result.staleModules).toEqual([]);expect(result.localKeys).toEqual([]);expect(result.session).toEqual({'verificar.githubToken':token});expect(result.html).not.toContain(password);
+  expect(result.privateConfig).toEqual({owner,repo});expect(result.privacy).toBe(2);expect(result.test).toBe(false);expect(result.crypto).toBe('function');expect(result.staleBridge).toBe(false);expect(result.staleIntegrator).toBe(false);expect(result.staleModules).toEqual([]);expect(result.localKeys).toEqual([]);expect(result.session).toEqual({'verificar.githubToken':token});expect(result.html).not.toContain(password);
   expect(state.requests.filter(request=>new URL(request.url).pathname==='/generador/puente.js')).toHaveLength(1);expect(state.requests.every(request=>!request.url.includes(token)&&!request.url.includes(password)&&(!request.body||!request.body.includes(password)))).toBe(true);expect(page.url()).not.toContain(password);expect(state.apiCalls.every(call=>call.method==='GET')).toBe(true);expect(state.errors).toEqual([]);
   expect(await page.evaluate(()=>!!window.cachedStaleModuleExecuted)).toBe(false);
-  for(const name of ['integracion','biblioteca','experiencia','modo-emision','diseno']){const loaded=state.requests.filter(request=>new URL(request.url).pathname==='/generador/'+name+'.js');expect(loaded).toHaveLength(1);expect(new URL(loaded[0].url).searchParams.get('v')).toBe('permanente-1');}
+  for(const name of ['integracion','biblioteca','experiencia','modo-emision','diseno']){const loaded=state.requests.filter(request=>new URL(request.url).pathname==='/generador/'+name+'.js');expect(loaded).toHaveLength(1);expect(new URL(loaded[0].url).searchParams.get('v')).toBe('rapidez-1');}
 });
 for(const scenario of ['denied','public','network','missing','truncated'])test('el acceso privado falla cerrado: '+scenario,async({page})=>{
   const state=await setup(page,{scenario});await unlock(page);await expect(page.locator('#private-open')).toBeEnabled();await expect(page.locator('#private-status')).not.toHaveText('');await expect(page.locator('#private-fixture-ready')).toHaveCount(0);await expect(page.locator('#private-password')).toHaveValue('');expect(state.apiCalls.every(call=>call.method==='GET')).toBe(true);expect(state.errors).toEqual([]);
@@ -262,4 +262,16 @@ test('abrir una conexión ya guardada no vuelve a cifrar ni escribir el mismo to
   const previous=await savedEnvelope(first);assertEncryptedConnection(previous);expect(await first.evaluate(()=>window.fixtureRememberCalls||0)).toBe(1);await first.close();
   const next=await context.newPage(),state=await setup(next,{trackRemember:true});await expect(next.locator('#private-open')).toBeEnabled();await expect(next.locator('#private-token')).toBeHidden();await enterSaved(next);await expect(next.locator('#private-fixture-ready')).toBeVisible();
   expect(await next.evaluate(()=>window.fixtureRememberCalls||0)).toBe(0);expect(await savedEnvelope(next)).toEqual(previous);expect(state.errors).toEqual([]);await context.close();
+});
+
+test('acceso guardado reutiliza la clave de archivos y ejecuta solo dos derivaciones PBKDF2',async({browser})=>{
+  const context=await browser.newContext(),first=await context.newPage();await setup(first);await rememberLogin(first);await first.close();
+  const next=await context.newPage();
+  await next.addInitScript(()=>{
+    const original=crypto.subtle.deriveKey.bind(crypto.subtle);window.fixtureDerivations=[];
+    crypto.subtle.deriveKey=(algorithm,...rest)=>{window.fixtureDerivations.push({name:algorithm.name,iterations:algorithm.iterations});return original(algorithm,...rest);};
+  });
+  const state=await setup(next);await expect(next.locator('#private-open')).toBeEnabled();await enterSaved(next);await expect(next.locator('#private-fixture-ready')).toBeVisible();
+  expect(await next.evaluate(()=>window.fixtureDerivations)).toEqual([{name:'PBKDF2',iterations:600000},{name:'PBKDF2',iterations:600000}]);
+  expect(await next.evaluate(()=>!!EyfVaultCrypto&&!!CertBridge.PRIVATE_CONFIG)).toBe(true);expect(state.errors).toEqual([]);await context.close();
 });

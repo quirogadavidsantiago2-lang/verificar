@@ -150,6 +150,15 @@
       invalidarConsulta(); error('tiempo', codigo);
     }, 15000);
     const fetchOptions = { cache: 'no-store', signal: controller.signal, referrerPolicy: 'no-referrer', credentials: 'omit', redirect: 'error' };
+    // Las dos lecturas son independientes. El resultado siempre se asienta para
+    // evitar rechazos sin manejar si el lote falla primero o cambia la vista.
+    const estadoPendiente = (async () => {
+      try {
+        const response = await fetch('data/anulados.json', fetchOptions);
+        if (!response.ok) throw new Error('Estado no disponible.');
+        return { ok: true, response, anulados: validarAnulados(await response.json()) };
+      } catch (_) { return { ok: false }; }
+    })();
     let r;
     try { r = await fetch('data/' + lote + (protegido ? '.v2.json' : '.json'), fetchOptions); }
     catch (e) { return yo === ticket && error(navigator.onLine === false ? 'offline' : 'red', codigo); }
@@ -183,10 +192,10 @@
     if (yo !== ticket) return;
     // Pages también puede servir datos de un commit cuya Action falle: no mostrar un documento sin máscara.
     if (!registroSeguro(x)) return error('datos', codigo);
-    let estado, anulados;
-    try { estado = await fetch('data/anulados.json', fetchOptions); if (!estado.ok) throw new Error('Estado no disponible.'); anulados = validarAnulados(await estado.json()); }
-    catch (_) { return yo === ticket && error('anulaciones', codigo); }
+    const comprobacion = await estadoPendiente;
     if (yo !== ticket) return;
+    if (!comprobacion.ok) return error('anulaciones', codigo);
+    const { response: estado, anulados } = comprobacion;
     if (Object.prototype.hasOwnProperty.call(anulados, codigo)) {
       error('anulado', codigo);
       $('e-detalle').textContent = 'Este certificado fue anulado el ' + anulados[codigo].fecha + '. Motivo: ' + anulados[codigo].motivo.trim() + '. No debe aceptarse como válido.';
@@ -195,6 +204,7 @@
     valido(codigo, x, fechaRespuesta(estado, r));
     } finally {
       clearDeadline(); controller.signal.removeEventListener('abort', clearDeadline);
+      controller.abort(); // cancela la lectura paralela si el lote terminó con error
       if (peticion === controller) peticion = null;
     }
   }

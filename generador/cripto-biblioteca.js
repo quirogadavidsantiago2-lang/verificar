@@ -8,10 +8,17 @@
     if(typeof text!=='string'||text.length>Math.ceil((MAX+16)*4/3)+16||!/^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(text))throw new Error('El archivo cifrado no tiene un formato válido.');
     return Uint8Array.from(atob(text),c=>c.charCodeAt(0));
   };
-  async function install(baseKey,salt){
+  async function install(baseKey,salt,{currentKey}={}){
     const current=new Uint8Array(salt);
     if(current.length!==16||!baseKey||baseKey.type!=='secret'||baseKey.extractable||baseKey.algorithm.name!=='PBKDF2')throw new Error('No se pudo preparar la biblioteca protegida.');
     const cache=new Map();
+    // El acceso ya autenticó el cifrado con esta misma derivación. Reutilizarla
+    // evita otras 600000 iteraciones, sin persistir claves ni cambiar el formato.
+    if(currentKey!==undefined){
+      if(typeof global.CryptoKey!=='function'||!(currentKey instanceof global.CryptoKey)||currentKey.type!=='secret'||currentKey.extractable||currentKey.algorithm.name!=='AES-GCM'||currentKey.algorithm.length!==256||!currentKey.usages.includes('encrypt')||!currentKey.usages.includes('decrypt'))
+        throw new Error('No se pudo preparar la biblioteca protegida.');
+      cache.set(encode(current),currentKey);
+    }
     async function key(saltBytes){
       const id=encode(saltBytes);
       if(!cache.has(id)){
