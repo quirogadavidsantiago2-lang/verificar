@@ -6,7 +6,7 @@ Las fichas y archivos cifrados están en `quirogadavidsantiago2-lang/verificar-p
 
 Abre el acceso público pequeño `/generador/` con tu misma contraseña. La conexión se conserva automáticamente cifrada en ese navegador. Si el equipo aún no está conectado, pulsa **Configurar conexión una sola vez** y usa tu token actual, limitado a **verificar** y **verificar-privado**, con **Contents: Read and write**. Si el token ya estaba en la sesión, se migra sin volver a pegarlo.
 
-La aplicación abre en **MODO PRUEBA**. Esas emisiones son locales, no consumen Rgi ni crean entradas en la biblioteca. Para una emisión real, desmarca la prueba y confirma Producción. La siguiente numeración parte de Rgi.1002 después de retirar los seis lotes de prueba; el ajuste manual conserva su aviso.
+La aplicación oficial abre directamente en **Producción**, sin panel de prueba. Revisa los datos y confirma la emisión; el archivo se entrega después de guardar la copia privada y confirmar la publicación. El siguiente Rgi se calcula desde los lotes del repositorio y el ajuste manual conserva su aviso.
 
 Los registros reales nuevos se publican como v2 cifrados y sus claves viajan en los QR. El archivo y su ficha se guardan cifrados en el repositorio privado. La descarga espera la validación y la publicación exacta; si falla, no se entrega como si la emisión estuviera confirmada.
 

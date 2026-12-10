@@ -1,18 +1,18 @@
 # Certificados E&F · verificador y generador
 
-Aplicación estática en [GitHub Pages](https://quirogadavidsantiago2-lang.github.io/verificar/). El verificador es público; el generador cifrado y la biblioteca están en el repositorio privado `quirogadavidsantiago2-lang/verificar-privado`.
+Aplicación estática en [grupo-eyf.pages.dev](https://grupo-eyf.pages.dev/), con [GitHub Pages](https://quirogadavidsantiago2-lang.github.io/verificar/) disponible para los enlaces anteriores. El verificador es público; el generador cifrado y la biblioteca están en el repositorio privado `quirogadavidsantiago2-lang/verificar-privado`.
 
 **Se conserva la misma contraseña por decisión del propietario. No hubo rotación.** El traslado de `generador/carga.eyf` preservó sus bytes y su clave. La contraseña corta y las copias del historial público siguen siendo un riesgo; mover los archivos actuales no elimina ese historial.
 
 ## Empezar
 
 1. Cierra las pestañas de versiones anteriores. Puedes reutilizar tu token actual, incluido uno sin vencimiento.
-2. Abre el [acceso al generador](https://quirogadavidsantiago2-lang.github.io/verificar/generador/). Es una página pública pequeña, sin las plantillas ni la carga cifrada.
+2. Abre el [acceso al generador](https://grupo-eyf.pages.dev/generador/). Es una página pública pequeña, sin las plantillas ni la carga cifrada.
 3. Entra con tu contraseña habitual. La conexión se guarda automáticamente cifrada en este equipo. Si aún no existe, pulsa **Configurar conexión una sola vez** e introduce tu mismo fine-grained token, limitado a **verificar** y **verificar-privado**, con **Contents: Read and write**. Un token que ya esté en la sesión se conserva sin volver a pegarlo. Consulta la [guía de conexión](docs/CONEXION.md).
-4. El generador abre en **MODO PRUEBA**: la emisión es local, no publica, no consulta la numeración remota ni consume Rgi. La apertura inicial del generador sí necesita acceso a GitHub.
-5. Para emitir de verdad, desmarca la prueba y revisa **Producción** en el resumen. Se comprueban la numeración, la validación, la publicación y el archivo privado antes de descargar.
+4. El generador oficial abre directamente en **Producción**, sin selector de prueba. Revisa participantes, curso y numeración antes de confirmar.
+5. Al confirmar se comprueban la numeración, la validación, la publicación y el archivo privado antes de descargar.
 
-Las pruebas llevan códigos `TEST-XXXX`, sello **PRUEBA SIN VALIDEZ** y nombre `PRUEBA_NO_VALIDA_…`. El verificador no los presenta como certificados válidos.
+Las pruebas automatizadas usan datos ficticios y API simulada; no se ejecutan contra los lotes reales. Los códigos `TEST-XXXX` siguen sin tener validez en el verificador.
 
 ## Verificación y datos
 
@@ -37,7 +37,7 @@ verificar/                         Repositorio público
   generador/almacen-privado.js     Transporte de la biblioteca privada
   generador/puente.js              Publicación y numeración
   generador/registros-v2.js        Cifrado individual para QR
-  generador/modo-emision.js        Prueba local predeterminada
+  generador/modo-emision.js        Emisión oficial en producción
   generador/                       Módulos públicos de integración, interfaz y cifrado
   scripts/                        Validadores, guardias e integración/cifrado local
   tests/                          Node, Playwright y fixtures ficticias

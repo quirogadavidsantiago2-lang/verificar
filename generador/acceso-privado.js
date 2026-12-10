@@ -46,12 +46,12 @@
       status.textContent='Abriendo el generador en este navegador…';
       const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(passphrase),'PBKDF2',false,['deriveKey']);
       checkCurrent();
-      const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:bytes.slice(0,16),iterations:600000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+      const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:bytes.slice(0,16),iterations:600000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
       checkCurrent();
       let compressed;try{compressed=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(16,28)},key,bytes.slice(28));}catch{throw Error('La clave no abre el generador. Comprueba la clave habitual.');}
       checkCurrent();
       let html=(await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'))).text()).replace(/\r\n/g,'\n');
-      checkCurrent();await global.EyfCrypto.install(base,bytes.slice(0,16));checkCurrent();password.value='';
+      checkCurrent();await global.EyfCrypto.install(base,bytes.slice(0,16),{currentKey:key});checkCurrent();password.value='';
       const publicClient=original.create({config:{privacyVersion:2}});publicClient.setToken(token);
       await global.EyfPrivateStorage.install(publicClient,{owner,repo});checkCurrent();
       // La implementación vigente se carga desde archivos públicos auditables, sin incluir plantillas.
@@ -63,8 +63,8 @@
       // Una copia ya integrada tampoco puede reinstalar un cliente público ni una integración antigua.
       html=html.replace(/<script data-certbridge-build="generador\/(?:puente|integracion|biblioteca|experiencia|diseno|registros-v2|reglas-datos|almacen-privado|modo-emision)\.js">[\s\S]*?<\/script>/g,'');
       if(!html.includes('\n</head>\n')||!html.includes('\n</body>\n</html>'))throw Error('Esta versión del generador requiere actualizar su estructura antes de abrirse.');
-      html=html.replace('\n</head>\n','<script src="integracion.js?v=permanente-1"><\/script><script src="biblioteca.js?v=permanente-1"><\/script><script src="experiencia.js?v=permanente-1"><\/script><link rel="stylesheet" href="../assets/portal.css?v=permanente-1">\n</head>\n');
-      html=html.replace('\n</body>\n</html>','<script src="modo-emision.js?v=permanente-1"><\/script><script src="diseno.js?v=permanente-1"><\/script>\n</body>\n</html>');
+      html=html.replace('\n</head>\n','<script src="integracion.js?v=rapidez-1"><\/script><script src="biblioteca.js?v=rapidez-1"><\/script><script src="experiencia.js?v=rapidez-1"><\/script><link rel="stylesheet" href="../assets/portal.css?v=rapidez-1">\n</head>\n');
+      html=html.replace('\n</body>\n</html>','<script src="modo-emision.js?v=rapidez-1"><\/script><script src="diseno.js?v=rapidez-1"><\/script>\n</body>\n</html>');
       checkCurrent();
       // Una conexión ya abierta sigue cifrada: evita volver a derivar y escribir la misma credencial en cada visita.
       if(mode!=='saved'){status.textContent='Guardando tu conexión cifrada en este equipo…';await connection.remember(token,passphrase,{signal:controller.signal});checkCurrent();}

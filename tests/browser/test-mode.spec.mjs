@@ -60,12 +60,15 @@ async function finish(page,bytes=new Uint8Array([1,2,3])){
   return page.evaluate(async encoded=>{try{const bytes=Uint8Array.from(atob(encoded),char=>char.charCodeAt(0));await bridgeFinishEmission(await fixtureEmission,new Blob([bytes]),'Certificados_Ficticios.pptx');return {ok:true};}catch(error){return {ok:false,error:error.message};}},Buffer.from(bytes).toString('base64'));
 }
 
-test('diez certificados de prueba: QR y sello, descarga local y ningún consumo o publicación',async({browser})=>{
+test('API automatizada prepareTest conserva QR y sellos sin publicar ni consumir Rgi',async({browser})=>{
   test.setTimeout(90000);
   const {page,network}=await setup(browser,{dropCloud:true,numericIds:true});
-  await expect(page.locator('#eyf-test-mode')).toBeChecked();await expect(page.locator('#eyf-mode-status')).toContainText('MODO PRUEBA — no se publica ni consume Rgi');
-  await begin(page);await expect(page.locator('#eyf-confirm-details')).toContainText('Prueba');
-  const batch=await confirm(page);expect(batch.test).toBe(true);expect(batch.lote).toBe('TEST');expect(batch.codes).toHaveLength(10);
+  await expect(page.locator('#eyf-test-mode')).toHaveCount(0);expect(await page.evaluate(()=>EyfEmissionMode.isTest())).toBe(false);
+  const batch=await page.evaluate(async participants=>{
+    fixtureCalls.remote=0;
+    window.fixtureEmission=CertBridge.prepareTest(participants.map(([n,d],index)=>({n,d,c:'CURSO FICTICIO',h:'20',l:'CIUDAD FICTICIA',f:'9 de diciembre de 2026',i:'INSTRUCTOR FICTICIO',r:'Rgi.'+(index+1)})));
+    return fixtureEmission;
+  },people);expect(batch.test).toBe(true);expect(batch.lote).toBe('TEST');expect(batch.codes).toHaveLength(10);
   expect(new Set(batch.codes.map(item=>item.code)).size).toBe(10);expect(batch.codes.every(item=>item.isTest&&/^TEST-[A-Z0-9]{4}$/.test(item.code))).toBe(true);
   // Numeric object keys are enumerated numerically; certificate order is held by codes.
   expect(batch.codes.map(item=>item.registro)).toEqual(['9999','8888','7777','6666','5555','4444','3333','2222','1111','0000']);
@@ -83,14 +86,15 @@ test('diez certificados de prueba: QR y sello, descarga local y ningún consumo 
   expect(decoded.flatMap(slide=>slide.decoded).sort()).toEqual(batch.codes.map(item=>item.url).sort());
   const event=page.waitForEvent('download');expect((await finish(page,bytes)).ok).toBe(true);const download=await event;
   expect(download.suggestedFilename()).toBe('PRUEBA_NO_VALIDA_Certificados_Ficticios.pptx');expect(readFileSync(await download.path())).toEqual(Buffer.from(bytes));
-  await page.evaluate(()=>guardarRgi('ef',11)); // Legacy private handler writes again after the helper returns.
   const calls=await page.evaluate(()=>fixtureCalls);expect(calls).toMatchObject({test:1,remote:0,prepare:0,publish:0,archive:0,wait:0,mark:0,saved:[],warnings:0});
   expect(await page.evaluate(()=>[localStorage.getItem('fixture.rgi.ef'),localStorage.getItem('fixture.rgi.bav')])).toEqual(['5000','6000']);
   await expect(page.locator('#eyf-emission-progress')).toContainText('PRUEBA SIN VALIDEZ');expect(network).toEqual([]);await page.close();
 });
 
-test('producción requiere desmarcar y usa el máximo remoto sin el suelo local de pruebas',async({browser})=>{
-  const {page,network}=await setup(browser);await page.locator('#eyf-test-mode').uncheck();await expect(page.locator('#eyf-mode-status')).toContainText('MODO PRODUCCIÓN');
+test('el generador oficial emite en producción sin panel ni casilla y continúa el Rgi remoto',async({browser})=>{
+  const {page,network}=await setup(browser);
+  await expect(page.locator('#eyf-test-mode')).toHaveCount(0);await expect(page.locator('#eyf-emission-mode')).toHaveCount(0);
+  expect(await page.evaluate(()=>EyfEmissionMode.isTest())).toBe(false);
   await begin(page,people.slice(0,3));await expect(page.locator('#eyf-confirm-details')).toContainText('Producción');
   const batch=await confirm(page);expect(Object.values(batch.registros).map(row=>row.r)).toEqual(['Rgi.1002','Rgi.1003','Rgi.1004']);
   const download=page.waitForEvent('download');expect((await finish(page)).ok).toBe(true);expect((await download).suggestedFilename()).toBe('Certificados_Ficticios.pptx');
@@ -99,18 +103,18 @@ test('producción requiere desmarcar y usa el máximo remoto sin el suelo local 
 });
 
 for(const failure of ['archive','ci'])test('producción no descarga ni avanza Rgi si falla '+failure,async({browser})=>{
-  const {page}=await setup(browser,{failure});await page.locator('#eyf-test-mode').uncheck();await begin(page,people.slice(0,3));await confirm(page);
+  const {page}=await setup(browser,{failure});await begin(page,people.slice(0,3));await confirm(page);
   expect((await finish(page)).ok).toBe(false);const calls=await page.evaluate(()=>fixtureCalls);
   expect(calls.downloads).toHaveLength(0);expect(calls.saved).toEqual([]);expect(calls.mark).toBe(0);expect(calls.archive).toBe(1);expect(calls.wait).toBe(failure==='archive'?0:1);await page.close();
 });
 
-test('cancelar una prueba no prepara códigos ni entrega archivos',async({browser})=>{
+test('volver a revisar la emisión oficial no prepara códigos ni entrega archivos',async({browser})=>{
   const {page,network}=await setup(browser);await begin(page);await page.locator('#eyf-confirm-cancel').click();expect(await page.evaluate(()=>fixtureEmission)).toBeNull();
   expect(await page.evaluate(()=>fixtureCalls)).toMatchObject({test:0,prepare:0,publish:0,saved:[],downloads:[]});expect(network).toEqual([]);await page.close();
 });
 
 test('el ajuste manual conserva la advertencia local en producción',async({browser})=>{
-  const {page}=await setup(browser);await page.locator('#eyf-test-mode').uncheck();await page.locator('#eyf-number-options summary').click();await page.locator('#eyf-manual-rgi').check();
+  const {page}=await setup(browser);await page.locator('#eyf-number-options summary').click();await page.locator('#eyf-manual-rgi').check();
   await page.locator('#regInicio').fill('1002');
   expect(await page.evaluate(participants=>bridgeBeginEmission(participants),people.slice(0,1))).toBeNull();
   expect(await page.evaluate(()=>fixtureCalls)).toMatchObject({warnings:1,prepare:0,publish:0,saved:[],downloads:[]});await page.close();
@@ -132,12 +136,39 @@ test('las cuatro plantillas muestran el sello solo en pruebas dentro del recuadr
   expect(result.pptxProduction.some(call=>call.text==='PRUEBA SIN VALIDEZ')).toBe(false);expect(result.pdfProduction.some(call=>call.text==='PRUEBA SIN VALIDEZ')).toBe(false);await page.close();
 });
 
-test('el modo no puede cambiar durante una emisión y vuelve a prueba en una sesión nueva',async({browser})=>{
-  const first=await setup(browser);await first.page.evaluate(()=>{generating=true;});await first.page.locator('#eyf-test-mode').click();
-  await expect(first.page.locator('#eyf-test-mode')).toBeChecked();expect(await first.page.evaluate(()=>EyfEmissionMode.isTest())).toBe(true);
-  await first.page.evaluate(()=>{generating=false;});await first.page.addScriptTag({path:join(root,'generador/modo-emision.js')});
-  await expect(first.page.locator('#eyf-emission-mode')).toHaveCount(1);
-  await first.page.locator('#eyf-test-mode').uncheck();await first.page.evaluate(()=>guardarRgi('ef',1002));
+test('producción es estable entre sesiones y montar otra vez no guarda opciones ni intercepta el contador',async({browser})=>{
+  const first=await setup(browser);
+  await first.page.evaluate(()=>{generating=true;window.fixtureSave=guardarRgi;});
+  await first.page.addScriptTag({path:join(root,'generador/modo-emision.js')});
+  await first.page.evaluate(()=>{EyfEmissionMode.mount();guardarRgi('ef',1002);});
+  expect(await first.page.evaluate(()=>({test:EyfEmissionMode.isTest(),setTest:typeof EyfEmissionMode.setTest,sameSave:fixtureSave===guardarRgi,keys:Object.keys(localStorage).sort()}))).toEqual({test:false,setTest:'undefined',sameSave:true,keys:['fixture.rgi.bav','fixture.rgi.ef']});
+  await expect(first.page.locator('#eyf-emission-mode')).toHaveCount(0);await expect(first.page.locator('#eyf-emission-mode-style')).toHaveCount(0);
   expect(await first.page.evaluate(()=>fixtureCalls.saved)).toEqual([{key:'ef',value:1002}]);await first.page.close();
-  const second=await setup(browser);await expect(second.page.locator('#eyf-test-mode')).toBeChecked();await second.page.close();
+  const second=await setup(browser);expect(await second.page.evaluate(()=>EyfEmissionMode.isTest())).toBe(false);await expect(second.page.locator('#eyf-test-mode')).toHaveCount(0);await second.page.close();
+});
+
+test('una interfaz anterior de pruebas se retira y avisa producción una sola vez',async({browser})=>{
+  const {page}=await setup(browser);
+  await page.evaluate(()=>{
+    window.fixtureModes=[];document.addEventListener('eyf:emission-mode',event=>fixtureModes.push(event.detail.test));
+    window.EyfEmissionMode={isTest:()=>true,mount:()=>{}};
+    const panel=document.createElement('section');panel.id='eyf-emission-mode';panel.textContent='MODO PRUEBA';document.body.append(panel);
+    const style=document.createElement('style');style.id='eyf-emission-mode-style';document.head.append(style);
+  });
+  await page.addScriptTag({path:join(root,'generador/modo-emision.js')});await page.evaluate(()=>EyfEmissionMode.mount());
+  expect(await page.evaluate(()=>({test:EyfEmissionMode.isTest(),events:fixtureModes}))).toEqual({test:false,events:[false]});
+  await expect(page.locator('#eyf-emission-mode')).toHaveCount(0);await expect(page.locator('#eyf-emission-mode-style')).toHaveCount(0);await page.close();
+});
+
+test('la transición de una versión anterior libera también su contador de Rgi',async({browser})=>{
+  const {page}=await setup(browser);
+  await page.evaluate(()=>{
+    let test=true;const save=guardarRgi;
+    window.guardarRgi=(...args)=>{if(!test)return save(...args);};
+    window.fixtureModes=[];document.addEventListener('eyf:emission-mode',event=>fixtureModes.push(event.detail.test));
+    window.EyfEmissionMode={isTest:()=>test,setTest:value=>{test=value;document.dispatchEvent(new CustomEvent('eyf:emission-mode',{detail:{test}}));return test;}};
+  });
+  await page.addScriptTag({path:join(root,'generador/modo-emision.js')});await page.evaluate(()=>{EyfEmissionMode.mount();guardarRgi('ef',1002);});
+  expect(await page.evaluate(()=>({test:EyfEmissionMode.isTest(),events:fixtureModes,saved:fixtureCalls.saved}))).toEqual({test:false,events:[false],saved:[{key:'ef',value:1002}]});
+  await expect(page.locator('#eyf-emission-mode')).toHaveCount(0);await page.close();
 });

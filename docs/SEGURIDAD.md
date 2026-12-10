@@ -9,7 +9,7 @@ El acceso `/generador/` es una página pública pequeña que solicita un token l
 | Control | Estado de esta revisión | Límite |
 | --- | --- | --- |
 | 1. Contraseña y destino privado | Generador y biblioteca privados; misma clave conservada. Cifrados futuros: mínimo 14 caracteres y frase recomendada de cuatro o cinco palabras. | No se afirma una rotación ni una mejora retroactiva de la clave actual. |
-| 2. Pruebas y limpieza | Prueba local predeterminada, códigos TEST sin validez; seis lotes retirados con respaldo privado; DEMO señalizado. | Los IDs retirados quedan reservados y el historial público permanece. |
+| 2. Pruebas y limpieza | Pruebas automatizadas con mocks, códigos TEST sin validez; seis lotes retirados con respaldo privado; DEMO señalizado. El generador oficial emite en Producción. | Los IDs retirados quedan reservados y el historial público permanece. |
 | 3. Validación | Reglas de fechas reales, horas positivas, nombres y campos completos, Rgi canónicos y presencia uniforme. | Las excepciones históricas se fijan por contenido, no solo por nombre de archivo. |
 | 4. Verificación v2 | Nuevas emisiones cifradas individualmente con AES-256-GCM y clave de 32 bytes en el fragmento del QR. | Quien posee el enlace completo puede descifrar ese registro. |
 | 5. Anulaciones | Índice público append-only en `data/anulados.json`; comprobación cerrada ante fallos. | No confundir un fallo de consulta con una anulación confirmada. |

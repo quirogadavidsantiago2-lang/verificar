@@ -25,7 +25,7 @@ test('un código protegido sin clave pide el enlace completo sin declarar inexis
   await page.route('**/data/T3ST.json',route=>route.fulfill({status:404}));
   await page.route('**/data/T3ST.indice.json',route=>route.fulfill({json:{v:2,lote:'T3ST',registros:{A123:{r:'Rgi.980001'}}}}));
   await page.goto('/?c=T3ST-A123');await expect(page.locator('#e-titulo')).toHaveText('Necesitas el enlace completo');await expect(page.locator('#e-detalle')).toContainText('QR original');await expect(page.locator('#v-valido')).toBeHidden();
-  expect(reads.some(url=>url.includes('.v2.json'))).toBe(false);expect(reads.some(url=>url.includes('anulados.json'))).toBe(false);expect(await page.content()).not.toContain(row.n);
+  expect(reads.some(url=>url.includes('.v2.json'))).toBe(false);expect(reads.filter(url=>url.includes('anulados.json'))).toHaveLength(1);expect(await page.content()).not.toContain(row.n);
 });
 test('el índice protegido no inventa un certificado ausente ni acepta un índice incompatible',async({page})=>{
   await page.route('**/data/T3ST.json',route=>route.fulfill({status:404}));
