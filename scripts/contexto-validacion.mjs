@@ -10,7 +10,11 @@ const commit = ref => {
 const head = commit('HEAD');
 const requested = process.env.EVENT_NAME === 'pull_request' ? process.env.PR_BASE_SHA : process.env.BEFORE_SHA;
 let base;
-if (requested && /^[a-f0-9]{40}$/.test(requested) && !/^0+$/.test(requested)) base = commit(requested);
+// El generador crea payload e índice en commits separados. La rama se valida
+// contra lo publicado: BEFORE puede ser una pareja todavía incompleta.
+const batchBranch = process.env.EVENT_NAME === 'push' && /^refs\/heads\/certificados\/lote-/.test(process.env.GITHUB_REF || '');
+if (batchBranch) base = commit(git('merge-base','origin/main',head).trim());
+else if (requested && /^[a-f0-9]{40}$/.test(requested) && !/^0+$/.test(requested)) base = commit(requested);
 else {
   try { base = commit(git('merge-base','origin/main',head).trim()); }
   catch { try { base = commit('HEAD^'); } catch { base = head; } }
