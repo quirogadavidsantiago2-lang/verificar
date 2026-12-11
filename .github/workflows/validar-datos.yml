@@ -53,12 +53,12 @@ jobs:
         if: steps.contexto.outputs.solo_datos != 'true'
         with:
           path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ steps.playwright.outputs.version }}
+          key: ${{ runner.os }}-playwright-tres-motores-${{ steps.playwright.outputs.version }}
       # Con acierto de caché también se instalan las dependencias del sistema.
       # Si el navegador falta o la caché está incompleta, el mismo comando lo instala.
-      - name: Instalar Chromium para Playwright
+      - name: Instalar Chromium, Firefox y WebKit para Playwright
         if: steps.contexto.outputs.solo_datos != 'true'
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium firefox webkit
       - name: Probar verificador y escáner con datos ficticios
         if: steps.contexto.outputs.solo_datos != 'true'
         run: npm test
