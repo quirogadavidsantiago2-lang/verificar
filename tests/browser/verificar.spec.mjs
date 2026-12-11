@@ -6,6 +6,7 @@ const batch = { lote: 'T3ST', creado: '2026-12-02T12:00:00Z', registros: { A123:
 async function mockBatch(page, value = batch) { await page.route('**/data/T3ST.json', route => route.fulfill({ json: value })); }
 async function submit(page, code) { await page.locator('#codigo').fill(code); await page.getByRole('button', { name: 'Verificar', exact: true }).click(); }
 async function camera(page, text) {
+  test.skip(page.context().browser().browserType().name() !== 'chromium', 'La cámara sintética usa canvas.captureStream de Chromium; la cámara física se prueba en el dispositivo.');
   const qr = await QRCode.toDataURL(text, { width: 512, margin: 4, errorCorrectionLevel: 'M' });
   await page.addInitScript(({ qr }) => {
     window.__cameraTracks = [];
@@ -70,10 +71,16 @@ test('fallo de red permite reintentar la misma consulta', async ({ page }) => {
 });
 for (const [errorName, message] of [['NotAllowedError', 'No hay permiso para usar la cámara.'], ['NotFoundError', 'No se encontró una cámara en este dispositivo.']]) {
   test('cámara: ' + errorName + ' conserva entrada manual', async ({ page }) => {
-    await page.addInitScript(name => { navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('Test only', name); }; }, errorName);
+    await page.addInitScript(name => { Object.defineProperty(navigator, 'mediaDevices', {configurable:true,value:{getUserMedia:async()=>{throw new DOMException('Test only',name);}}}); }, errorName);
     await page.goto('/'); await page.locator('#btn-escanear').click(); await expect(page.locator('#aviso')).toContainText(message); await expect(page.locator('#btn-escanear')).toBeEnabled(); await expect(page.locator('#codigo')).toBeVisible();
   });
 }
+test('navegador sin API de cámara conserva el enlace manual',async({page})=>{
+  await page.addInitScript(()=>Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:undefined}));
+  await page.goto('/');await page.locator('#btn-escanear').click();
+  await expect(page.locator('#aviso')).toContainText('Este navegador no permite usar la cámara aquí');
+  await expect(page.locator('#codigo')).toBeVisible();await expect(page.locator('#btn-escanear')).toBeEnabled();
+});
 test('cámara sintética: jsQR real decodifica QR y cierra pistas', async ({ page }) => {
   const requests = []; page.on('request', request => requests.push(request.url()));
   await mockBatch(page); await camera(page, 'https://quirogadavidsantiago2-lang.github.io/verificar/?c=T3ST-A123');

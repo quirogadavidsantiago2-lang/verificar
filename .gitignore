@@ -11,6 +11,7 @@ IA_DE_CERTIFICADOS*.html
 node_modules/
 test-results/
 playwright-report/
+/public/
 # El cifrado del generador y los archivos de certificados viven en verificar-privado.
 biblioteca/
 *.eyf

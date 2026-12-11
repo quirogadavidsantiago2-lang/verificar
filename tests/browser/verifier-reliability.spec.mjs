@@ -16,6 +16,7 @@ async function mockData(page) {
   });
 }
 async function fakeCamera(page, playMode) {
+  test.skip(page.context().browser().browserType().name() !== 'chromium', 'La cámara sintética usa canvas.captureStream de Chromium.');
   await page.addInitScript(mode => {
     window.fixtureStreams = [];
     navigator.mediaDevices.getUserMedia = async () => {
