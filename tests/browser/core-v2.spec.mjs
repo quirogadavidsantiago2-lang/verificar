@@ -29,6 +29,7 @@ async function mockV2GitHub(page,options={}){
   function filesFor(ref='main'){if(ref==='main')return commits.get(mainHead).files;const head=branches.get(ref)?.head||ref;return commits.get(head)?.files;}
   const content=value=>({type:'file',encoding:'base64',content:encode(value),sha:fileSha(value)});
   state.mainFiles=()=>new Map(commits.get(mainHead).files);
+  state.changePublishedIndex=lote=>{const files=new Map(commits.get(mainHead).files),name='data/'+lote+'.indice.json',value=structuredClone(files.get(name));value.registros[Object.keys(value.registros)[0]].r='Rgi.999999';files.set(name,value);mainHead=commit(files);};
   state.branchFiles=()=>[...branches.values()].map(branch=>new Map(commits.get(branch.head).files));
   await page.route('https://api.github.com/**',async route=>{
     const req=route.request(),url=new URL(req.url()),path=decodeURIComponent(url.pathname),method=req.method();
@@ -65,7 +66,8 @@ async function mockV2GitHub(page,options={}){
   });
   await page.route('https://quirogadavidsantiago2-lang.github.io/**',async route=>{
     const path=new URL(route.request().url()).pathname.replace('/verificar/',''),value=state.pages?filesFor('main').get(path):null;
-    await route.fulfill(value?{json:value}:{status:404,body:'Not Found'});
+    let answer=value;if(value&&state.badPagesIndex&&path.endsWith('.indice.json')){answer=structuredClone(value);answer.registros[Object.keys(answer.registros)[0]].r='Rgi.999999';}
+    await route.fulfill(answer?{json:answer}:{status:404,body:'Not Found'});
   });
   return state;
 }
@@ -112,4 +114,47 @@ for(const timing of ['antes de publicar','después de publicar'])for(const targe
   expect(message).not.toBe('unexpected success');expect(await page.evaluate(()=>window.delivered)).toBe(false);expect(api.main).toBe(false);expect(api.writes.filter(write=>write.method==='PATCH')).toHaveLength(0);expect(api.unexpected).toEqual([]);
   if(timing==='antes de publicar')expect(api.writes).toEqual([]);
   else expect(api.writes.filter(write=>write.method==='PUT')).toHaveLength(2);
+});
+
+async function publishedMetadata(page){
+  return page.evaluate(async rows=>{
+    const batch=await bridge.prepare(rows);await bridge.publish(batch);await bridge.waitForPublication(batch);
+    return {lote:batch.lote,batch:{lote:batch.lote,creado:batch.creado,registros:batch.registros},publicPayload:batch.publicPayload,publicIndex:batch.publicIndex,verificationUrls:batch.verificationUrls};
+  },people);
+}
+test('recuperación publicada v2 bloquea índice distinto en main aunque el payload siga idéntico',async({page})=>{
+  const api=await harness(page),meta=await publishedMetadata(page),before=api.writes.length;
+  api.changePublishedIndex(meta.lote);
+  const result=await page.evaluate(async meta=>{try{await bridge.resumeArchived(meta,null,null,{privateArchive:true});return {delivered:true};}catch(error){return {delivered:false,message:error.message};}},meta);
+  expect(result.delivered).toBe(false);expect(result.message).not.toBe('');expect(api.writes).toHaveLength(before);expect(api.unexpected).toEqual([]);
+});
+
+test('recuperación espera el índice exacto de Pages y continúa cuando se actualiza',async({page})=>{
+  const api=await harness(page),meta=await publishedMetadata(page),before=api.writes.length;api.badPagesIndex=true;
+  await page.evaluate(meta=>{window.recoveryDelivered=false;window.recoveryError='';window.recoveryPromise=bridge.resumeArchived(meta,null,null,{privateArchive:true}).then(()=>{recoveryDelivered=true;},error=>{recoveryError=error.message;});},meta);
+  await expect(page.locator('#certbridge-status')).toContainText('índice exacto');
+  expect(await page.evaluate(()=>recoveryDelivered)).toBe(false);expect(await page.evaluate(()=>recoveryError)).toBe('');
+  api.badPagesIndex=false;await page.evaluate(()=>bridge.checkPublicationNow());await expect.poll(()=>page.evaluate(()=>recoveryDelivered)).toBe(true);
+  expect(api.writes).toHaveLength(before);expect(api.unexpected).toEqual([]);
+});
+
+test('recuperación publicada desde Cloudflare conserva los enlaces y claves originales de GitHub',async({page})=>{
+  const api=await harness(page),meta=await publishedMetadata(page),before=api.writes.length;
+  await page.route('https://grupo-eyf.pages.dev/**',route=>{
+    const path=new URL(route.request().url()).pathname.slice(1),value=api.mainFiles().get(path);
+    return route.fulfill(value?{json:value}:{status:404});
+  });
+  const result=await page.evaluate(async meta=>{
+    const other=CertBridge.create({pollMs:10,pollAttempts:10,config:{privacyVersion:2,baseURL:'https://grupo-eyf.pages.dev/'}});
+    const recovered=await other.resumeArchived(meta,null,null,{privateArchive:true});return recovered.codes;
+  },meta);
+  expect(result).toHaveLength(10);for(const item of result){expect(item.url).toBe(meta.verificationUrls[item.registro]);expect(pngDataURLCode(item.qrDataUrl)).toBe(item.url);}
+  expect(api.writes).toHaveLength(before);expect(api.unexpected).toEqual([]);
+});
+
+test('recuperación rechaza un clon del dominio antes de consultar o entregar el archivo',async({page})=>{
+  const api=await harness(page),meta=await publishedMetadata(page),beforeWrites=api.writes.length,beforeReads=api.requests.length;
+  for(const id of Object.keys(meta.verificationUrls))meta.verificationUrls[id]=meta.verificationUrls[id].replace('https://quirogadavidsantiago2-lang.github.io/verificar/','https://grupo-eyf.pages.dev.evil.test/');
+  const message=await page.evaluate(async meta=>{try{await bridge.resumeArchived(meta,null,null,{privateArchive:true});return 'unexpected success';}catch(error){return error.message;}},meta);
+  expect(message).toContain('enlace de recuperación');expect(api.requests).toHaveLength(beforeReads);expect(api.writes).toHaveLength(beforeWrites);
 });

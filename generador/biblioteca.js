@@ -239,7 +239,11 @@
         if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname))) return null;
         if (url.username || url.password || url.search || url.hash || !url.pathname.endsWith('/')) return null;
         url.searchParams.set('c', code);
-        if(stored){const saved=new global.URL(stored);if(saved.origin!==url.origin||saved.pathname!==url.pathname||saved.search!==url.search||!/^#k=[A-Za-z0-9_-]{43}$/.test(saved.hash))return null;url.hash=saved.hash;}
+        if(stored){
+          const saved=new global.URL(stored),trusted=[url,'https://grupo-eyf.pages.dev/','https://quirogadavidsantiago2-lang.github.io/verificar/'].map(value=>new global.URL(value));
+          if(saved.username||saved.password||!trusted.some(base=>saved.origin===base.origin&&saved.pathname===base.pathname)||saved.search!==url.search||!/^#k=[A-Za-z0-9_-]{43}$/.test(saved.hash))return null;
+          return saved.href; // conserva el destino y la clave del certificado original
+        }
         return url.href;
       } catch (_) { return null; }
     }
