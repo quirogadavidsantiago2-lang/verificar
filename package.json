@@ -3,6 +3,7 @@
   "description": "Sitio estático (GitHub Pages, sin servidor ni costos) que verifica certificados al escanear su código QR. El QR apunta a `…/?c=XXXX-YYYY`; la página consulta el lote `XXXX` y muestra el registro `YYYY`.",
   "private": true,
   "scripts": {
+    "build:pages": "node scripts/build-pages.mjs",
     "test": "node --test tests/*.test.mjs && playwright test",
     "test:browser": "playwright test"
   },

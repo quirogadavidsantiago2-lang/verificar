@@ -113,8 +113,10 @@ test('pegar enlace v2 conserva la clave solo en el fragmento y limpia el campo m
 });
 test('cámara sintética verifica un QR v2 usando únicamente jsQR local',async({page,browserName})=>{
   test.skip(browserName!=='chromium','La cámara sintética usa canvas.captureStream de Chromium.');
+  await page.addInitScript(()=>{window.fixtureEnforcedViolations=[];document.addEventListener('securitypolicyviolation',event=>{if(event.disposition==='enforce')fixtureEnforcedViolations.push(event.effectiveDirective);});});
   const fixture=await encrypted(),url='https://example.invalid/verificar/?c=T3ST-A123#k='+fixture.key,qr=await QRCode.toDataURL(url,{width:512,margin:4,errorCorrectionLevel:'M'}),requests=[];
   await statusMock(page);await page.route('**/data/T3ST.v2.json',route=>route.fulfill({json:fixture.value}));page.on('request',request=>requests.push(request.url()));
   await page.addInitScript(qr=>{navigator.mediaDevices.getUserMedia=async()=>{const image=new Image();image.src=qr;await image.decode();const canvas=document.createElement('canvas');canvas.width=canvas.height=512;canvas.getContext('2d').drawImage(image,0,0);return canvas.captureStream(10);};},qr);
   await page.goto('/');await page.locator('#btn-escanear').click();await expect(page.locator('#v-valido')).toBeVisible();expect(requests.some(url=>url.endsWith('/vendor/jsQR.js'))).toBe(true);expect(requests.every(url=>new URL(url).hostname==='127.0.0.1')).toBe(true);expect(requests.join('\n')).not.toContain(fixture.key);
+  expect(await page.evaluate(()=>fixtureEnforcedViolations)).toEqual([]);
 });

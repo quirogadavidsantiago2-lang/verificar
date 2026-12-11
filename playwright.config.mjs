@@ -3,7 +3,7 @@ const publicSpecs = /(?:verificar|verifier-[\w-]+|brand-palette|accessibility|se
 const chromiumOptions = process.env.PW_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PW_CHROMIUM_EXECUTABLE } : {};
 export default defineConfig({
   testDir: './tests/browser', fullyParallel: true, workers: 2, timeout: 30_000,
-  use: { baseURL: 'http://127.0.0.1:4173', viewport: { width: 390, height: 844 } },
+  use: { baseURL: 'http://127.0.0.1:4173', viewport: { width: 390, height: 844 }, trace: 'retain-on-failure' },
   projects: [
     { name: 'chromium', use: { browserName: 'chromium', launchOptions: chromiumOptions } },
     { name: 'firefox', testMatch: publicSpecs, use: { browserName: 'firefox', viewport: { width: 1365, height: 900 } } },
