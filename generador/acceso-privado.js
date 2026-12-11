@@ -63,7 +63,7 @@
       // Una copia ya integrada tampoco puede reinstalar un cliente público ni una integración antigua.
       html=html.replace(/<script data-certbridge-build="generador\/(?:puente|integracion|biblioteca|experiencia|diseno|registros-v2|reglas-datos|almacen-privado|modo-emision)\.js">[\s\S]*?<\/script>/g,'');
       if(!html.includes('\n</head>\n')||!html.includes('\n</body>\n</html>'))throw Error('Esta versión del generador requiere actualizar su estructura antes de abrirse.');
-      html=html.replace('\n</head>\n','<script src="integracion.js?v=rapidez-1"><\/script><script src="biblioteca.js?v=rapidez-1"><\/script><script src="experiencia.js?v=rapidez-1"><\/script><link rel="stylesheet" href="../assets/portal.css?v=rapidez-1">\n</head>\n');
+      html=html.replace('\n</head>\n','<script src="integracion.js?v=rapidez-1"><\/script><script src="biblioteca.js?v=confirmacion-1"><\/script><script src="experiencia.js?v=rapidez-1"><\/script><link rel="stylesheet" href="../assets/portal.css?v=rapidez-1">\n</head>\n');
       html=html.replace('\n</body>\n</html>','<script src="modo-emision.js?v=rapidez-1"><\/script><script src="diseno.js?v=rapidez-1"><\/script>\n</body>\n</html>');
       checkCurrent();
       // Una conexión ya abierta sigue cifrada: evita volver a derivar y escribir la misma credencial en cada visita.

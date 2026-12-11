@@ -166,7 +166,7 @@
       const tree=await repositoryTree();
       const files = tree.files.filter((f) => /^data\/[A-Z0-9]{4}(?:\.(?:v2|indice))?\.json$/.test(f.path));
       const loaded=new Map();
-      const lots = new Map(), rgis = new Set(), recordIDs = new Set(); let max = 0n, cursor = 0;
+      const lots = new Map(), indexes = new Map(), rgis = new Set(), recordIDs = new Set(); let max = 0n, cursor = 0;
       await Promise.all(Array.from({ length: Math.min(4, files.length) }, async () => {
         while (cursor < files.length) {
           const file = files[cursor++], lote = file.path.slice(5,9);
@@ -196,9 +196,10 @@
         if(lots.has(lote)||!global.EyfRecordsV2||global.EyfRecordsV2.validatePublic(value,index).length)throw new Error('Hay un lote cifrado o índice incompleto.');
         for(const [id,row] of Object.entries(index.registros)){recordIDs.add(id);if(row.r){const key=rgiKey(row.r);if(rgis.has(key))throw new Error('El repositorio contiene Rgi repetidos.');rgis.add(key);if(BigInt(key)>max)max=BigInt(key);}}
         lots.set(lote,value);
+        indexes.set(lote,index);
       }
       if(files.some(f=>f.path.endsWith('.indice.json')&&!loaded.has('data/'+f.path.slice(5,9)+'.v2.json')))throw new Error('Hay un índice sin lote cifrado.');
-      return { sha: tree.sha, lots, rgis, recordIDs, max };
+      return { sha: tree.sha, lots, indexes, rgis, recordIDs, max };
     }
     const archivePaths=lote=>({metadataPath:'biblioteca/entradas/'+lote+'.eyf',filePath:'biblioteca/archivos/'+lote+'.eyf'});
     function envelope(value,limit=12*1024*1024){
@@ -348,7 +349,8 @@
       if(meta.publicPayload){
         if(!global.EyfRecordsV2||global.EyfRecordsV2.validatePublic(meta.publicPayload,meta.publicIndex).length||!object(meta.verificationUrls))throw new Error('Faltan los datos de recuperación cifrados.');
         batch.publicPayload=meta.publicPayload;batch.publicIndex=meta.publicIndex;batch.verificationUrls=meta.verificationUrls;
-        for(const item of batch.codes){const u=new URL(meta.verificationUrls[item.registro]);if(u.origin!==base.origin||u.pathname!==base.pathname||u.searchParams.get('c')!==item.code||!/^#k=[A-Za-z0-9_-]{43}$/.test(u.hash))throw new Error('El enlace de recuperación no es válido.');item.url=u.href;item.qrDataUrl=qrPNG(u.href);}
+        const allowedBases=[base.href,'https://grupo-eyf.pages.dev/','https://quirogadavidsantiago2-lang.github.io/verificar/'];
+        for(const item of batch.codes){const u=new URL(meta.verificationUrls[item.registro]);if(u.username||u.password||!allowedBases.some(value=>{const allowed=new URL(value);return u.origin===allowed.origin&&u.pathname===allowed.pathname;})||u.search!=='?c='+item.code||!/^#k=[A-Za-z0-9_-]{43}$/.test(u.hash))throw new Error('El enlace de recuperación no es válido.');item.url=u.href;item.qrDataUrl=qrPNG(u.href);}
       }
       const actual=await api('/contents/'+dataPath(batch)+'?ref='+encodeURIComponent(batch.branch));
       if(actual.encoding!=='base64'||stable(parse(decode(actual.content)))!==stable(payload(batch)))throw new Error('El lote de la ficha no coincide con el publicado.');
@@ -479,6 +481,7 @@
         return false;
       }
       if (stable(onMain) !== expected) throw new Error('El código del lote aparece en main con otro contenido. Genera un lote nuevo.');
+      if(batch.publicPayload&&stable(snap.indexes.get(batch.lote))!==stable(batch.publicIndex))throw new Error('El índice publicado no coincide con la ficha privada. No se entregaron certificados.');
       const state=states.get(batch);state.onMain=true;
       if(state.archivePaths){
         const mainTree=await repositoryTree();if(cancelled())return false;
@@ -496,6 +499,14 @@
       catch (_) { if (!cancelled()) status('Pages todavía no devuelve el JSON del lote. Espera 1–2 minutos y comprueba de nuevo.'); return false; }
       if (cancelled()) return false;
       if (stable(published) !== expected) { status('Pages todavía no muestra el contenido exacto del lote. Espera 1–2 minutos y comprueba de nuevo.'); return false; }
+      if(batch.publicPayload){
+        const indexURL=new URL('data/'+batch.lote+'.indice.json',base);indexURL.searchParams.set('_verificar',String(now().getTime()));
+        let indexResponse,index;
+        try{indexResponse=await fetcher(indexURL.href,{cache:'no-store',redirect:'error'});if(!indexResponse.ok)throw new Error();index=await indexResponse.json();}
+        catch(_){if(!cancelled())status('El lote está publicado; falta confirmar su índice en Pages. Se comprobará automáticamente.');return false;}
+        if(cancelled())return false;
+        if(stable(index)!==stable(batch.publicIndex)){status('Pages todavía no muestra el índice exacto del lote. Se comprobará automáticamente.');return false;}
+      }
       return true;
     }
     function waitForPublication(batch, { signal } = {}) {
