@@ -1,0 +1,66 @@
+name: Vigilar producción pública
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: vigilar-produccion
+  cancel-in-progress: false
+
+jobs:
+  comprobar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      report: ${{ steps.monitor.outputs.report }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - name: Comprobar las dos sedes sin modificar datos
+        id: monitor
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          EXPECT_CLOUDFLARE_HEADERS: ${{ vars.EXPECT_CLOUDFLARE_HEADERS || 'false' }}
+        run: node scripts/verificar-produccion.mjs --output "$RUNNER_TEMP/eyf-production-report.json"
+
+  avisar:
+    needs: comprobar
+    if: ${{ always() && needs.comprobar.result == 'failure' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - name: Preparar únicamente el informe sanitizado
+        env:
+          REPORT_JSON: ${{ needs.comprobar.outputs.report }}
+        run: |
+          node --input-type=module <<'JS'
+          import {writeFileSync} from 'node:fs';
+          import {join} from 'node:path';
+          let report;
+          try { report=JSON.parse(process.env.REPORT_JSON||''); }
+          catch { report={v:1,ok:false,errors:[{site:'repository',path:'repository/tree',code:'INTERNAL'}]}; }
+          writeFileSync(join(process.env.RUNNER_TEMP,'eyf-production-report.json'),JSON.stringify(report),{mode:0o600});
+          JS
+      - name: Crear o actualizar un único aviso del bot
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/verificar-produccion.mjs --issue "$RUNNER_TEMP/eyf-production-report.json"

@@ -3,6 +3,7 @@ import {readFile} from 'node:fs/promises';
 import {resolve,join,extname,sep} from 'node:path';
 import {webcrypto,randomBytes} from 'node:crypto';
 import {gzipSync} from 'node:zlib';
+import {headersForPath} from '../../scripts/headers-pages.mjs';
 
 const root=resolve(import.meta.dirname,'../..'),origin='https://eyf-private-loader.test';
 const password='prueba7',token='github_pat_PRIVATE_LOADER_FIXTURE_ONLY';
@@ -51,6 +52,14 @@ test.beforeAll(async()=>{oldEnvelope=await encrypt(legacySource());externalEnvel
 async function setup(page,{scenario='',envelope=oldEnvelope,holdRepoRead=0,acceptedToken=token,holdConnectionInit=false,holdRemember=false,trackRemember=false,sessionToken=null}={}){
   const requests=[],apiCalls=[],errors=[];page.on('request',request=>requests.push({url:request.url(),body:request.postData(),headers:request.headers()}));page.on('pageerror',error=>errors.push(error.message));
   const gate={reads:0,pending:false,release:()=>{}};
+  await page.addInitScript(()=>{
+    const violations=[];window.fixtureEnforcedViolations=violations;
+    const record=event=>{if(event.disposition==='enforce')violations.push(event.effectiveDirective);};
+    document.addEventListener('securitypolicyviolation',record);
+    // document.open elimina listeners: vuelve a observar antes de que el cargador escriba el HTML descifrado.
+    const open=Document.prototype.open;
+    Document.prototype.open=function(...args){const value=Reflect.apply(open,this,args);this.addEventListener('securitypolicyviolation',record);return value;};
+  });
   await page.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url());
     if(url.hostname==='api.github.com'){
@@ -85,11 +94,11 @@ async function setup(page,{scenario='',envelope=oldEnvelope,holdRepoRead=0,accep
           +(holdRemember||trackRemember?'remember:async(...args)=>{window.fixtureRememberCalls=(window.fixtureRememberCalls||0)+1;'+(holdRemember?'window.fixtureRememberPending=true;await new Promise(resolve=>{window.fixtureReleaseRemember=resolve;});':'')+'try{return await connection.remember(...args);}finally{window.fixtureRememberFinished=true;}},':'')
           +'});})();';
       }
-      await route.fulfill({contentType:({'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2'})[extname(path)]||'application/octet-stream',body});
+      await route.fulfill({contentType:({'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2'})[extname(path)]||'application/octet-stream',headers:extname(path)==='.html'?headersForPath(url.pathname):undefined,body});
     }catch{await route.fulfill({status:404,body:'fixture missing'});}
   });
   if(sessionToken!==null)await page.addInitScript(value=>sessionStorage.setItem('verificar.githubToken',value),sessionToken);
-  await page.goto(origin+'/generador/index.html');return {requests,apiCalls,errors,gate};
+  const response=await page.goto(origin+'/generador/index.html');return {requests,apiCalls,errors,gate,headers:response.headers()};
 }
 async function unlock(page,{key=password,credential=token}={}){await expect(page.locator('#private-open')).toBeEnabled();if(await page.locator('#private-token').isHidden())await page.locator('#private-change').click();await page.locator('#private-token').fill(credential);await page.locator('#private-password').fill(key);await page.locator('#private-open').click();}
 
@@ -108,6 +117,9 @@ for(const [name,source]of [['antiguo',()=>oldEnvelope],['con puente externo anti
   expect(result.privateConfig).toEqual({owner,repo});expect(result.privacy).toBe(2);expect(result.test).toBe(false);expect(result.crypto).toBe('function');expect(result.staleBridge).toBe(false);expect(result.staleIntegrator).toBe(false);expect(result.staleModules).toEqual([]);expect(result.localKeys).toEqual([]);expect(result.session).toEqual({'verificar.githubToken':token});expect(result.html).not.toContain(password);
   expect(state.requests.filter(request=>new URL(request.url).pathname==='/generador/puente.js')).toHaveLength(1);expect(state.requests.every(request=>!request.url.includes(token)&&!request.url.includes(password)&&(!request.body||!request.body.includes(password)))).toBe(true);expect(page.url()).not.toContain(password);expect(state.apiCalls.every(call=>call.method==='GET')).toBe(true);expect(state.errors).toEqual([]);
   expect(await page.evaluate(()=>!!window.cachedStaleModuleExecuted)).toBe(false);
+  expect(state.headers['content-security-policy']).toBe(headersForPath('/generador/index.html')['Content-Security-Policy']);
+  expect(state.headers['content-security-policy-report-only']).toBe(headersForPath('/generador/index.html')['Content-Security-Policy-Report-Only']);
+  expect(await page.evaluate(()=>fixtureEnforcedViolations)).toEqual([]);
   for(const name of ['integracion','biblioteca','experiencia','modo-emision','diseno']){const loaded=state.requests.filter(request=>new URL(request.url).pathname==='/generador/'+name+'.js');expect(loaded).toHaveLength(1);expect(new URL(loaded[0].url).searchParams.get('v')).toBe(name==='biblioteca'?'confirmacion-1':'rapidez-1');}
 });
 for(const scenario of ['denied','public','network','missing','truncated'])test('el acceso privado falla cerrado: '+scenario,async({page})=>{

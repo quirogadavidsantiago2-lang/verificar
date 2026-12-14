@@ -4,6 +4,12 @@ import {randomBytes,webcrypto} from 'node:crypto';
 
 const row={n:'PERSONA FICTICIA',d:'***123',c:'CURSO FICTICIO',h:'8',l:'CIUDAD FICTICIA',f:'2026-12-09',i:'INSTRUCTOR FICTICIO',r:'Rgi.900001'};
 const batch=lote=>({lote,creado:'2026-12-09T00:00:00Z',registros:{A123:row}});
+const heldRoutes=new WeakMap();
+test.afterEach(async({page})=>{
+  // La vista de carga retiene una respuesta: resolverla antes de cerrar el contexto evita un teardown pendiente.
+  for(const route of heldRoutes.get(page)||[])await route.abort('aborted');
+  await page.unrouteAll({behavior:'wait'});
+});
 async function protectedBatch(){
   const key=randomBytes(32),iv=randomBytes(12),cryptoKey=await webcrypto.subtle.importKey('raw',key,'AES-GCM',false,['encrypt']);
   const data=await webcrypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:new TextEncoder().encode('E&F certificado v2|AX00-A123')},cryptoKey,new TextEncoder().encode(JSON.stringify(row)));
@@ -16,7 +22,7 @@ for(const colorScheme of ['light','dark'])for(const state of ['inicio','cargando
     await page.route('**/data/**',async route=>{
       const path=new URL(route.request().url()).pathname;
       if(path.endsWith('/anulados.json'))return route.fulfill({json:{version:1,anulados:state==='anulado'?{'AX00-A123':{fecha:'2026-12-09T12:00:00Z',motivo:'Error administrativo'}}:{}}});
-      if(state==='cargando'&&path.endsWith('/AX00.json'))return;
+      if(state==='cargando'&&path.endsWith('/AX00.json')){const pending=heldRoutes.get(page)||[];pending.push(route);heldRoutes.set(page,pending);return;}
       if(state==='error-red'&&path.endsWith('/AX00.json'))return route.abort('failed');
       if(state==='no-encontrado')return route.fulfill({status:404,body:'Fixture ausente'});
       if(encrypted&&path.endsWith('/AX00.v2.json'))return route.fulfill({json:encrypted.value});

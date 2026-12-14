@@ -56,7 +56,7 @@ El HTML descifrado, las firmas, los certificados descargados, claves y tokens no
 
 ## Limpieza y numeración
 
-Se retiraron `0WGM`, `5QQ0`, `755J`, `F6KF`, `JHZJ` y `NBWI` con respaldo privado. Sus IDs quedan reservados mediante `config/lotes-retirados.json` y no pueden reintroducirse. DEMO se conserva. La siguiente numeración de producción parte de **Rgi.1002**; la sugerencia remota no arrastra los contadores locales de aquellas pruebas. El ajuste manual conserva su advertencia de repetidos.
+Se retiraron `0WGM`, `5QQ0`, `755J`, `F6KF`, `JHZJ` y `NBWI` con respaldo privado. Sus IDs quedan reservados mediante `config/lotes-retirados.json` y no pueden reintroducirse. DEMO se conserva. La siguiente numeración se calcula como **el mayor Rgi publicado más uno**; la sugerencia remota no arrastra los contadores locales de aquellas pruebas. El ajuste manual conserva su advertencia de repetidos.
 
 ## Contraseña, límites y reglas
 
@@ -70,16 +70,21 @@ El ruleset **Protección main · E&F**, ID `29081573`, está activo y verificado
 
 ```sh
 npm ci
-npx playwright install --with-deps chromium
+npx playwright install --with-deps chromium firefox webkit
+npm run build:pages
 npm test
 ```
 
-La batería incluye pruebas Node y Playwright. Las pruebas de las plantillas privadas requieren el HTML integrado mediante `GENERADOR_LOCAL` y se omiten cuando no está disponible. Las pruebas usan fixtures y APIs simuladas, sin publicar lotes reales. Cámara física y PDF de E&F con su ejecutable local requieren comprobación en el equipo de uso.
+La batería incluye pruebas Node, Chromium, Firefox, WebKit y emulación de iPhone 14 y Pixel 7. Axe revisa siete estados del verificador en claro y oscuro. Las pruebas de las plantillas privadas requieren el HTML integrado mediante `GENERADOR_LOCAL` y se omiten cuando no está disponible. Las pruebas usan fixtures y APIs simuladas, sin publicar lotes reales. Cámara física y PDF de E&F con su ejecutable local requieren comprobación en el equipo de uso.
 
 - [Seguridad y límites pendientes](docs/SEGURIDAD.md).
 - [Acceso y mantenimiento del generador](docs/PUENTE_GENERADOR.md).
 - [Biblioteca, búsqueda y eliminación de copias](docs/BIBLIOTECA.md).
 - [Reglas administrativas de GitHub](docs/AJUSTES_GITHUB.md).
+- [Construcción pública y cabeceras de Cloudflare](docs/BUILD_HEADERS.md): la activación requiere el cambio de comando documentado en el panel.
+- [Vigilancia de las dos sedes](docs/VIGILANCIA.md).
+- [Operación y recuperación](docs/OPERACION.md), [respaldo y simulacro](docs/RESPALDO.md).
+- [Decisiones pendientes del propietario](docs/PENDIENTES-ADMIN.md).
 
 Conexión recordada y acceso con solo la clave: [guía de conexión](docs/CONEXION.md).
 

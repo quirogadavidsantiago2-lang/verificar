@@ -62,6 +62,11 @@ function validarLoteNuevo(batch) {
   if (withRgi && withRgi !== records.length) errors.push('Todos los registros del lote deben tener Rgi o ninguno debe tenerlo.');
   return [...new Set(errors)];
 }
+function motivoPublicoSeguro(value) {
+  if (typeof value !== 'string') return false;
+  const text = value.normalize('NFKC');
+  return !/(?:\d[ .()-]*){6,}|[^\s@]+@[^\s@]+\.[^\s@]+|(?:https?:\/\/|www\.)|(?:github_pat_|ghp_)/i.test(text);
+}
 function validarAnulados(value, existeCodigo = () => true) {
   if (!esObjeto(value) || value.version !== 1 || !esObjeto(value.anulados) || Object.keys(value).length !== 2)
     return ['El índice de anulaciones debe ser {version:1,anulados:{}}.'];
@@ -71,9 +76,11 @@ function validarAnulados(value, existeCodigo = () => true) {
     if (!esObjeto(entry) || Object.keys(entry).length !== 2 || !Object.hasOwn(entry,'fecha') || !Object.hasOwn(entry,'motivo') ||
       !fechaISOValida(entry.fecha,true) || typeof entry.motivo !== 'string' || !entry.motivo.trim() || entry.motivo !== entry.motivo.trim() || entry.motivo.length > 500 || /[\p{Cc}\p{Cf}]/u.test(entry.motivo))
       errors.push('La anulación debe contener una fecha ISO real con zona y un motivo de 1 a 500 caracteres sin controles.');
+    if (esObjeto(entry) && typeof entry.motivo === 'string' && !motivoPublicoSeguro(entry.motivo))
+      errors.push('El motivo público no debe contener documentos, teléfonos, correos, enlaces ni credenciales. Usa un motivo administrativo general.');
   }
   return [...new Set(errors)];
 }
 
-global.EyfDataRules=Object.freeze({esObjeto,fechaCalendarioValida,fechaISOValida,fechaCursoValida,nombrePersonaValido,validarRegistroNuevo,validarLoteNuevo,validarAnulados});
+global.EyfDataRules=Object.freeze({esObjeto,fechaCalendarioValida,fechaISOValida,fechaCursoValida,nombrePersonaValido,validarRegistroNuevo,validarLoteNuevo,motivoPublicoSeguro,validarAnulados});
 })(globalThis);
