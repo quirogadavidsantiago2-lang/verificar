@@ -34,7 +34,7 @@ test('el índice protegido no inventa un certificado ausente ni acepta un índic
   value={v:2,lote:'OTRO',registros:{A123:{}}};await page.goto('/?c=T3ST-A123');await expect(page.locator('#e-titulo')).toHaveText('No pudimos leer el registro');await expect(page.locator('#v-valido')).toBeHidden();
 });
 test('el formulario vincula la ayuda, enfoca un formato incorrecto y permite corregirlo',async({page})=>{
-  await page.goto('/');const input=page.locator('#codigo');await expect(input).toHaveAttribute('aria-describedby','codigo-ayuda aviso-codigo');await expect(page.locator('#codigo-ayuda')).toContainText('enlace completo');
+  await page.goto('/',{waitUntil:'domcontentloaded'});const input=page.locator('#codigo');await expect(input).toHaveAttribute('aria-describedby','codigo-ayuda aviso-codigo');await expect(page.locator('#codigo-ayuda')).toContainText('enlace completo');
   await input.fill('incompleto');await page.getByRole('button',{name:'Verificar',exact:true}).click();await expect(input).toBeFocused();await expect(input).toHaveAttribute('aria-invalid','true');await expect(page.locator('#aviso-codigo')).toBeVisible();
   await input.fill('T3ST-A123');await expect(input).not.toHaveAttribute('aria-invalid','true');await expect(page.locator('#aviso-codigo')).toBeHidden();
 });
