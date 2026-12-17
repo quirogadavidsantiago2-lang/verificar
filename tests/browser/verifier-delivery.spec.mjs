@@ -31,7 +31,11 @@ async function openScanner(page){await visit(page,'/',{waitUntil:'domcontentload
 async function stopped(page){expect(await page.evaluate(()=>fixtureStreams.every(stream=>stream.getTracks().every(track=>track.readyState==='ended')))).toBe(true);expect(await page.locator('#video').evaluate(video=>video.srcObject)).toBeNull();await expect(page.locator('#btn-escanear')).toBeEnabled();await expect(page.locator('#escaner')).toBeHidden();}
 
 test('carga jsQR pendiente vence, permite reintentar y una carga vieja no abre otra cámara',async({page})=>{
-  await fakeCamera(page,{decoder:false});await page.clock.install();await page.clock.pauseAt(new Date());
+  await fakeCamera(page,{decoder:false});
+  // Browser and runner clocks can differ slightly. Pause at a fixed future
+  // instant before navigation, never at the runner's potentially earlier now.
+  await page.clock.install({time:new Date('2026-12-17T12:00:00Z')});
+  await page.clock.pauseAt(new Date('2026-12-17T12:01:00Z'));
   let reads=0,late;
   await page.route('**/vendor/jsQR.js*',route=>{if(++reads===1){late=route;hold(page,route);return;}return route.fulfill({contentType:'text/javascript',body:'window.jsQR=()=>null;'});});
   await visit(page,'/',{waitUntil:'domcontentloaded'});await page.locator('#btn-escanear').click();await expect.poll(()=>reads).toBe(1);
