@@ -54,7 +54,7 @@ La biblioteca privada guarda sus fichas y archivos cifrados. Se comprueban el ta
 - Mantener consciente la decisión de conservar la clave anterior: el riesgo de una clave corta persiste. Una rotación futura será una operación independiente, no una tarea ya realizada ni pendiente de introducir la clave en este despliegue.
 - Cerrar versiones antiguas del generador y comprobar el acceso a ambos repositorios; puedes conservar tu token actual.
 - Revisar periódicamente colaboradores, caducidad de tokens y opciones de detección de secretos, sin asumir cambios administrativos no comprobados.
-- Comprobar cámara física y ejecutable PDF de E&F; las pruebas de plantillas privadas se omiten sin `GENERADOR_LOCAL`.
+- Repetir la prueba de cámara al cambiar de dispositivo; el propietario confirmó la prueba física. El PDF de las cuatro plantillas se genera en el navegador. Las pruebas de plantillas privadas se omiten sin `GENERADOR_LOCAL`.
 - Cualquier limpieza del historial requiere una decisión separada. Esta revisión no hace force-push ni promete eliminar copias previas.
 
 Las pruebas de cierre cubren validadores, cifrado, publicación y recuperación con APIs simuladas. El ruleset main está activo y verificado; consulta [AJUSTES_GITHUB.md](AJUSTES_GITHUB.md). Uso diario: [PUENTE_GENERADOR.md](PUENTE_GENERADOR.md) y [BIBLIOTECA.md](BIBLIOTECA.md).

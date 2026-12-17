@@ -75,7 +75,7 @@ npm run build:pages
 npm test
 ```
 
-La batería incluye pruebas Node, Chromium, Firefox, WebKit y emulación de iPhone 14 y Pixel 7. Axe revisa siete estados del verificador en claro y oscuro. Las pruebas de las plantillas privadas requieren el HTML integrado mediante `GENERADOR_LOCAL` y se omiten cuando no está disponible. Las pruebas usan fixtures y APIs simuladas, sin publicar lotes reales. Cámara física y PDF de E&F con su ejecutable local requieren comprobación en el equipo de uso.
+La batería incluye pruebas Node, Chromium, Firefox, WebKit y emulación de iPhone 14 y Pixel 7. Axe revisa siete estados del verificador en claro y oscuro. Las pruebas de las plantillas privadas requieren el HTML integrado mediante `GENERADOR_LOCAL` y se omiten cuando no está disponible. Las pruebas usan fixtures y APIs simuladas, sin publicar lotes reales. Las cuatro plantillas generan PDF y PowerPoint desde la página y guardan cifrado el formato elegido en la Biblioteca. El propietario confirmó la prueba física de cámara; repetir al cambiar de dispositivo.
 
 - [Seguridad y límites pendientes](docs/SEGURIDAD.md).
 - [Acceso y mantenimiento del generador](docs/PUENTE_GENERADOR.md).

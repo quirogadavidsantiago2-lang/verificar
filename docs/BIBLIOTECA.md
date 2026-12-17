@@ -30,7 +30,7 @@ Git conserva versiones anteriores: eliminar la copia actual no purga el historia
 - Límites actuales: **8 MiB por emisión** y **450 MiB cifrados**. No se activa un servicio de pago al alcanzar el límite.
 - Los borradores de IndexedDB contienen sobres cifrados. Bloquear recarga el acceso protegido; el token puede borrarse desde la sesión.
 - La misma contraseña anterior sigue vigente. El mínimo de 14 caracteres y la frase recomendada de cuatro o cinco palabras corresponden a futuros cifrados. Una clave corta y las copias históricas públicas siguen siendo un riesgo.
-- El PDF E&F conserva su conversión local. No se archiva automáticamente un PDF creado después por otra aplicación.
+- Las cuatro plantillas generan PDF o PowerPoint desde la página. Se archiva cifrado el formato elegido al emitir; no se necesita una conversión local posterior.
 - Un archivo que nunca se guardó aquí no puede reconstruirse solo desde los registros de verificación.
 
 Las pruebas de plantillas privadas se omiten sin `GENERADOR_LOCAL`; las demás usan fixtures públicas y transporte simulado. Nunca subas HTML descifrado, firmas, archivos personales, tokens o claves como artefactos de pruebas.

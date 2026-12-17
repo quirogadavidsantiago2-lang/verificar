@@ -56,6 +56,16 @@ export async function pdfQRCodes(bytes) {
   return { pages: doc.getPageCount(), decoded };
 }
 
+export async function pdfText(bytes){
+  const document=await PDFDocument.load(bytes),text=[];
+  for(const [,object]of document.context.enumerateIndirectObjects()){
+    if(!(object instanceof PDFRawStream)||String(object.dict.get(PDFName.of('Subtype')))==='/Image')continue;
+    let raw;try{raw=Buffer.from(decodePDFRawStream(object).decode()).toString('latin1');}catch{continue;}
+    for(const match of raw.matchAll(/<([a-f\d]+)>\s*Tj/gi))text.push(Buffer.from(match[1],'hex').toString('latin1'));
+  }
+  return text.join('');
+}
+
 export function pngDataURLCode(dataURL) {
   return decodePNG(Buffer.from(dataURL.split(',')[1], 'base64'));
 }

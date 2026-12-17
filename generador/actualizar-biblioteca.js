@@ -1,7 +1,20 @@
 /* Upgrade the private decrypted generator in memory. No template bytes live here. */
 (function(global){
   'use strict';
+  function webPDF(input){
+    input=input.replace(/\r\n/g,'\n');
+    const original=/if\(format === 'pdf'\)\{\s*if\(location\.protocol === 'file:'\) throw new Error\('[^']*'\);\s*const response = await fetch\('\/exportar-pdf', \{method: 'POST', headers: \{'X-Generador-Certificados': '1'\}, body: blob\}\);\s*if\(!response\.ok\) throw new Error\(await response\.text\(\)\);\s*output = await response\.blob\(\);\s*\}/g;
+    let count=0;
+    input=input.replace(original,()=>{count++;return "if(format === 'pdf'){\n      output = new Blob([await EyfPdfEF.convert(blob)], {type:'application/pdf'});\n    }";});
+    if(count>1||input.includes("fetch('/exportar-pdf'"))throw new Error('Actualiza el generador: su exportador PDF no coincide con la versión compatible.');
+    if((count||input.includes('await EyfPdfEF.convert(blob)'))&&!input.includes('data-eyf-pdf-web')&&!input.includes('data-certbridge-build="generador/pdf-ef.js"')){
+      if(!input.includes('\n</head>\n'))throw new Error('No se encontró la cabecera del generador para cargar el PDF web.');
+      input=input.replace('\n</head>\n','\n<script data-eyf-pdf-web src="pdf-ef.js?v=web-1"></script>\n</head>\n');
+    }
+    return input;
+  }
   function transform(input){
+    input=webPDF(input);
     input=input.replaceAll('cedula = bridgeMaskDocument(r[1]);','cedula = r[1];').replaceAll('name, bridgeMaskDocument(id)]);','name, id]);').replaceAll('escapeHtml(bridgeMaskDocument(cedula))','escapeHtml(cedula)');
     if(input.includes('data-eyf-library-upgrade'))return input;
     if(input.includes('data-certbridge-build="generador/biblioteca.js"')&&input.includes('async function bridgeFinishEmission('))return input;
@@ -22,5 +35,5 @@
     html=html.replace('cedula = bridgeMaskDocument(r[1]);','cedula = r[1];').replace('name, bridgeMaskDocument(id)]);','name, id]);');
     return html;
   }
-  global.EyfUpgrade=Object.freeze({transform});
+  global.EyfUpgrade=Object.freeze({transform,webPDF});
 })(window);

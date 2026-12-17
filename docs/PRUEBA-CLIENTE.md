@@ -2,22 +2,22 @@
 
 ## PDF E&F
 
-En el generador en línea, emitir Bavaria, Estándar y Bomberos en **PowerPoint**. Convertir la descarga con la aplicación local de E&F y Microsoft PowerPoint de escritorio instalado y activado. Bolívar admite PDF directamente en el navegador.
+En el generador en línea, **Bavaria, Estándar, Bomberos y Bolívar permiten elegir PowerPoint o PDF**. La descarga PDF se crea en el navegador y se guarda cifrada en la Biblioteca como parte de la misma emisión. No requiere ejecutable, carpetas, PowerPoint instalado ni otro servicio.
 
-El conversor local escucha exclusivamente en `http://127.0.0.1:43927/`. No se implementa un conversor en Cloudflare ni se envían documentos a otro proveedor. La selección de PDF E&F fuera del ejecutable se detiene antes de reservar o publicar un lote.
+El PDF de E&F usa los fondos, firmas y QR del PPTX generado en memoria; no envía el archivo a un conversor externo. Los datos y materiales privados se mantienen en el flujo cifrado existente. Si falta el módulo PDF, se detiene la emisión antes de reservar o publicar un lote.
 
-El 17 de diciembre de 2026 se convirtió cada una de las tres plantillas con tres personas ficticias mediante el ejecutable original. Comprobar en cada equipo de entrega:
+La revisión local usa tres personas ficticias por plantilla y API simulada. Comprobar en cada equipo de entrega:
 
-1. Abrir un PowerPoint ya emitido en el conversor local; convertir y abrir la descarga PDF.
+1. Elegir una plantilla, seleccionar PDF, confirmar los datos y abrir la descarga cuando termine la publicación.
 2. Revisar número de páginas, nombre, **cédula completa**, curso, fecha, Rgi y firmas.
 3. Escanear un QR del PDF. Debe abrir el mismo código y enlace protegido que el PPTX. La vista pública sigue mostrando solo los tres últimos dígitos del documento.
-4. Confirmar que la conversión no cree otro lote ni consuma otro Rgi. No es una nueva emisión.
+4. Abrir la Biblioteca y descargar esa misma copia PDF; debe conservar sus páginas, códigos y contenido. Descargar de nuevo no emite otro lote ni consume otro Rgi.
 
-Los archivos de prueba son locales y sus lotes no existen en producción. No entregar esas pruebas como certificados válidos. La conversión posterior no agrega automáticamente el PDF a la Biblioteca: esta conserva el PPTX originalmente emitido.
+Los archivos de prueba son locales y sus lotes no existen en producción. No entregar esas pruebas como certificados válidos. La Biblioteca guarda el formato elegido al emitir; no genera automáticamente una segunda copia en el otro formato.
 
 ## Cámara del teléfono
 
-La cámara física requiere una prueba presencial; las cámaras sintéticas de Playwright no la sustituyen.
+El propietario confirmó que la prueba de cámara física funcionó el 17 de diciembre de 2026. El modelo y navegador no quedaron registrados. Repetir esta comprobación al cambiar de dispositivo; las cámaras sintéticas de Playwright no sustituyen la prueba física.
 
 1. Mostrar en el computador un QR de `https://grupo-eyf.pages.dev/?c=DEMO-AAAA`, identificado como **demostración**. No emitir un lote para esta prueba.
 2. En el teléfono, abrir `https://grupo-eyf.pages.dev/` por HTTPS en el navegador, pulsar **Escanear QR** y permitir el uso de la cámara.
