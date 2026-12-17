@@ -81,7 +81,7 @@ La batería incluye pruebas Node, Chromium, Firefox, WebKit y emulación de iPho
 - [Acceso y mantenimiento del generador](docs/PUENTE_GENERADOR.md).
 - [Biblioteca, búsqueda y eliminación de copias](docs/BIBLIOTECA.md).
 - [Reglas administrativas de GitHub](docs/AJUSTES_GITHUB.md).
-- [Construcción pública y cabeceras de Cloudflare](docs/BUILD_HEADERS.md): la activación requiere el cambio de comando documentado en el panel.
+- [Construcción pública y cabeceras de Cloudflare](docs/BUILD_HEADERS.md): activados y comprobados en producción el 17 de diciembre de 2026.
 - [Vigilancia de las dos sedes](docs/VIGILANCIA.md).
 - [Operación y recuperación](docs/OPERACION.md), [respaldo y simulacro](docs/RESPALDO.md).
 - [Decisiones pendientes del propietario](docs/PENDIENTES-ADMIN.md).
