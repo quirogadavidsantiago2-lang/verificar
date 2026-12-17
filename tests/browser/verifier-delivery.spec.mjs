@@ -1,3 +1,4 @@
+import {visit} from './navigation.mjs';
 import {test,expect} from '@playwright/test';
 
 const row={n:'PERSONA FICTICIA ENTREGA',d:'***123',c:'CURSO FICTICIO',h:'8',l:'CIUDAD FICTICIA',f:'2026-12-15',i:'INSTRUCTOR FICTICIO'};
@@ -26,14 +27,14 @@ async function fakeCamera(page,{decoder=true}={}){
     window.fixtureEndTrack=index=>{const track=fixtureStreams[index].getTracks()[0];track.readyState='ended';track.dispatchEvent(new Event('ended'));};
   },{decoder});
 }
-async function openScanner(page){await page.goto('/',{waitUntil:'domcontentloaded'});await page.locator('#btn-escanear').click();await expect(page.locator('#escaner')).toBeVisible();}
+async function openScanner(page){await visit(page,'/',{waitUntil:'domcontentloaded'});await page.locator('#btn-escanear').click();await expect(page.locator('#escaner')).toBeVisible();}
 async function stopped(page){expect(await page.evaluate(()=>fixtureStreams.every(stream=>stream.getTracks().every(track=>track.readyState==='ended')))).toBe(true);expect(await page.locator('#video').evaluate(video=>video.srcObject)).toBeNull();await expect(page.locator('#btn-escanear')).toBeEnabled();await expect(page.locator('#escaner')).toBeHidden();}
 
 test('carga jsQR pendiente vence, permite reintentar y una carga vieja no abre otra cámara',async({page})=>{
   await fakeCamera(page,{decoder:false});await page.clock.install();await page.clock.pauseAt(new Date());
   let reads=0,late;
   await page.route('**/vendor/jsQR.js*',route=>{if(++reads===1){late=route;hold(page,route);return;}return route.fulfill({contentType:'text/javascript',body:'window.jsQR=()=>null;'});});
-  await page.goto('/',{waitUntil:'domcontentloaded'});await page.locator('#btn-escanear').click();await expect.poll(()=>reads).toBe(1);
+  await visit(page,'/',{waitUntil:'domcontentloaded'});await page.locator('#btn-escanear').click();await expect.poll(()=>reads).toBe(1);
   await page.clock.fastForward(10000);await expect(page.locator('#btn-escanear')).toBeEnabled({timeout:1500});await expect(page.locator('#aviso')).toContainText('No se pudo cargar el escáner');
   await page.locator('#btn-escanear').click();await expect(page.locator('#escaner')).toBeVisible();expect(await page.evaluate(()=>fixtureStreams.length)).toBe(1);
   await late.fulfill({contentType:'text/javascript',body:'window.jsQR=()=>null;'});pendingRoutes.set(page,[]);
@@ -42,13 +43,13 @@ test('carga jsQR pendiente vence, permite reintentar y una carga vieja no abre o
 });
 test('un script jsQR inválido no solicita cámara y conserva el reintento',async({page})=>{
   await fakeCamera(page,{decoder:false});await page.route('**/vendor/jsQR.js',route=>route.fulfill({contentType:'text/javascript',body:'/* fixture sin decodificador */'}));
-  await page.goto('/',{waitUntil:'domcontentloaded'});await page.locator('#btn-escanear').click();
+  await visit(page,'/',{waitUntil:'domcontentloaded'});await page.locator('#btn-escanear').click();
   await expect(page.locator('#aviso')).toContainText('No se pudo cargar el escáner',{timeout:1500});expect(await page.evaluate(()=>fixtureStreams.length)).toBe(0);await expect(page.locator('#btn-escanear')).toBeEnabled();
 });
 test('una carga del escáner cancelada por consulta manual no activa cámara ni cambia el resultado',async({page})=>{
   await fakeCamera(page,{decoder:false});await mockBatch(page);await page.route('**/data/anulados.json',route=>route.fulfill({json:state}));let held;
   await page.route('**/vendor/jsQR.js',route=>{held=route;hold(page,route);});
-  await page.goto('/',{waitUntil:'domcontentloaded'});await page.locator('#btn-escanear').click();await expect.poll(()=>!!held).toBe(true);
+  await visit(page,'/',{waitUntil:'domcontentloaded'});await page.locator('#btn-escanear').click();await expect.poll(()=>!!held).toBe(true);
   await page.locator('#codigo').fill('DLV0-A123');await page.locator('#form-codigo button').click();await expect(page.locator('#v-valido')).toBeVisible();
   await expect(page.locator('script[src="vendor/jsQR.js"]')).toHaveCount(0,{timeout:1500});
   await held.fulfill({contentType:'text/javascript',body:'window.jsQR=()=>null;'});pendingRoutes.set(page,[]);
@@ -71,7 +72,7 @@ for(const interruption of ['pista terminada','error de vídeo'])test(interruptio
 for(const offline of [true,false])test('recupera anulaciones tras fallo de transporte con navigator.onLine='+!offline,async({page})=>{
   await mockBatch(page);let reads=0,fail;
   await page.route('**/data/anulados.json',route=>{reads++;if(reads===1){fail=()=>route.abort('failed');return;}return route.fulfill({json:state});});
-  await page.goto('/?c=DLV0-A123',{waitUntil:'domcontentloaded'});await expect.poll(()=>!!fail).toBe(true);
+  await visit(page,'/?c=DLV0-A123',{waitUntil:'domcontentloaded'});await expect.poll(()=>!!fail).toBe(true);
   if(offline)await page.evaluate(()=>Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>false}));
   await fail();await expect(page.locator('#v-error')).toBeVisible();await expect(page.locator('#v-valido')).toBeHidden();
   await page.evaluate(()=>{Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>true});dispatchEvent(new Event('online'));});
@@ -80,7 +81,7 @@ for(const offline of [true,false])test('recupera anulaciones tras fallo de trans
 for(const failure of ['json','http'])test('reconectar no oculta anulaciones incompatibles: '+failure,async({page})=>{
   await mockBatch(page);let reads=0;
   await page.route('**/data/anulados.json',route=>{reads++;return route.fulfill(failure==='json'?{contentType:'application/json',body:'{'}:{status:503});});
-  await page.goto('/?c=DLV0-A123',{waitUntil:'domcontentloaded'});await expect(page.locator('#e-titulo')).toHaveText('No pudimos comprobar el estado del certificado');
+  await visit(page,'/?c=DLV0-A123',{waitUntil:'domcontentloaded'});await expect(page.locator('#e-titulo')).toHaveText('No pudimos comprobar el estado del certificado');
   await page.evaluate(()=>dispatchEvent(new Event('online')));await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   expect(reads).toBe(1);await expect(page.locator('#v-valido')).toBeHidden();
 });
