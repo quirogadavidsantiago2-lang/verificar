@@ -44,17 +44,16 @@ export function buildPages({root=REPO,dataDir=process.env.DATA_DIR}={}){
   }
   const validation=spawnSync(process.execPath,[join(REPO,'scripts/validate-data.mjs'),dataRoot],{cwd:root,encoding:'utf8',maxBuffer:1024*1024});
   if(validation.status!==0)throw Error('Los datos de publicación no pasan el validador.');
-  if(files.has('config/seguridad.json')){
-    let policy;try{policy=validarPolitica(JSON.parse(files.get('config/seguridad.json').toString('utf8')));}catch{throw Error('No se pudo comprobar la política del build.');}
-    if(policy.nuevosLotesCifrados){
-      let manifest;try{manifest=JSON.parse(files.get('config/lotes-historicos.json').toString('utf8'));if(manifest.version!==1||!manifest.lotes||Array.isArray(manifest.lotes)||typeof manifest.lotes!=='object')throw Error();}catch{throw Error('Falta el manifiesto de lotes históricos del build.');}
-      for(const[path,bytes]of files)if(/^data\/[A-Z0-9]{4}\.json$/.test(path)){
-        // Git puede materializar CRLF al hacer checkout en Windows. La huella
-        // revisada corresponde a su blob LF; solo se normaliza la copia de salida.
-        const canonical=Buffer.from(bytes.toString('utf8').replace(/\r\n/g,'\n')),id=path.slice(5,9),pin=manifest.lotes[id],blob=createHash('sha1').update('blob '+canonical.length+'\0').update(canonical).digest('hex');
-        if(!pin||pin.blob!==blob||pin.sha256!==huellaJSON(JSON.parse(bytes.toString('utf8'))))throw Error('La política del build exige lotes nuevos v2; un lote legado no coincide con sus huellas revisadas.');
-        files.set(path,canonical);
-      }
+  if(!files.has('config/seguridad.json'))throw Error('Falta la política obligatoria del build.');
+  let policy;try{policy=validarPolitica(JSON.parse(files.get('config/seguridad.json').toString('utf8')));}catch{throw Error('No se pudo comprobar la política del build.');}
+  if(policy.nuevosLotesCifrados){
+    let manifest;try{manifest=JSON.parse(files.get('config/lotes-historicos.json').toString('utf8'));if(manifest.version!==1||!manifest.lotes||Array.isArray(manifest.lotes)||typeof manifest.lotes!=='object')throw Error();}catch{throw Error('Falta el manifiesto de lotes históricos del build.');}
+    for(const[path,bytes]of files)if(/^data\/[A-Z0-9]{4}\.json$/.test(path)){
+      // Git puede materializar CRLF al hacer checkout en Windows. La huella
+      // revisada corresponde a su blob LF; solo se normaliza la copia de salida.
+      const canonical=Buffer.from(bytes.toString('utf8').replace(/\r\n/g,'\n')),id=path.slice(5,9),pin=manifest.lotes[id],blob=createHash('sha1').update('blob '+canonical.length+'\0').update(canonical).digest('hex');
+      if(!pin||pin.blob!==blob||pin.sha256!==huellaJSON(JSON.parse(bytes.toString('utf8'))))throw Error('La política del build exige lotes nuevos v2; un lote legado no coincide con sus huellas revisadas.');
+      files.set(path,canonical);
     }
   }
   const hashed=new Map();

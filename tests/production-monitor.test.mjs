@@ -6,7 +6,7 @@ import {join,resolve,sep} from 'node:path';
 import {tmpdir} from 'node:os';
 import {verificarProduccion,vigilarConReintentos,guardarInformeExterno,upsertIncident,ISSUE_MARKER} from '../scripts/verificar-produccion.mjs';
 const b64=n=>Buffer.alloc(n).toString('base64'),secret='github_pat_SYNTHETIC_MUST_NOT_LEAK';
-function fixture({missingIndex=false,duplicateRgi=false,malformedEnvelope=false,retired=false,nullAnulados=false,headers=true,failSite=false,corruptJSON=false,wrongBytes=false,redirect=false,pending=false,treeFail=false}={}){
+function fixture({missingIndex=false,duplicateRgi=false,malformedEnvelope=false,retired=false,nullAnulados=false,headers=true,failSite=false,corruptJSON=false,wrongBytes=false,redirect=false,pending=false,treeFail=false,wrongLot=false,legacyCollision=false}={}){
  const data={
   'data/DEMO.json':{lote:'DEMO',creado:'2026-12-10T00:00:00Z',registros:{AAAA:{n:'NOMBRE SINTÉTICO NO REGISTRAR',d:'***123',c:'CURSO',h:'8',l:'CIUDAD',f:'2026-12-10',i:'INSTRUCTOR',r:'Rgi.1001'}}},
   'data/AB12.v2.json':{v:2,lote:'AB12',creado:'2026-12-10T00:00:00Z',registros:{A123:{iv:malformedEnvelope?'AA==':b64(12),data:b64(32)}}},
@@ -14,6 +14,11 @@ function fixture({missingIndex=false,duplicateRgi=false,malformedEnvelope=false,
   'data/anulados.json':nullAnulados?null:{version:1,anulados:{}}
  };
  if(retired)data['data/0WGM.json']={...data['data/DEMO.json'],lote:'0WGM'};
+ if(wrongLot){data['data/AB12.v2.json'].lote='ZZZZ';data['data/AB12.indice.json'].lote='ZZZZ';}
+ if(legacyCollision){
+  data['data/AB12.json']=structuredClone(data['data/DEMO.json']);data['data/AB12.json'].lote='AB12';
+  delete data['data/AB12.json'].registros.AAAA.r;delete data['data/AB12.indice.json'].registros.A123.r;
+ }
  const text=Object.fromEntries(Object.entries(data).map(([path,value])=>[path,JSON.stringify(value)]));
  const tree=Object.entries(text).filter(([path])=>!missingIndex||!path.endsWith('.indice.json')).map(([path,value])=>({path,mode:'100644',type:'blob',sha:createHash('sha1').update('blob '+Buffer.byteLength(value)+'\0'+value).digest('hex')}));
  const calls=[];
@@ -46,6 +51,17 @@ for(const [option,code]of [['corruptJSON','JSON'],['missingIndex','PAIR'],['dupl
 });
 test('vigilancia: una sede caída no impide comprobar la otra',async()=>{
  const f=fixture({failSite:true}),report=await verificarProduccion({fetcher:f.fetcher});assert.equal(report.ok,false);assert.ok(report.errors.every(x=>x.site==='cloudflare'));assert.ok(f.calls.some(x=>x.url.includes('github.io/verificar/data/DEMO.json')));assert.ok(!JSON.stringify(report).includes(secret));
+});
+
+test('identificador del lote: rechaza una pareja coherente cuyo lote no coincide con el nombre del archivo',async()=>{
+ const report=await verificarProduccion({fetcher:fixture({wrongLot:true}).fetcher});
+ assert.equal(report.ok,false);assert.ok(report.errors.some(entry=>entry.code==='SCHEMA'&&entry.path==='data/AB12.v2.json'));
+ assert.ok(!report.errors.some(entry=>entry.code==='CONTENT_MISMATCH'),'Las huellas de los fixtures deben coincidir: el defecto es el identificador.');
+});
+test('colisión de formatos: rechaza legado y v2 con el mismo lote aunque ambos omitan Rgi',async()=>{
+ const report=await verificarProduccion({fetcher:fixture({legacyCollision:true}).fetcher});
+ assert.equal(report.ok,false);assert.ok(report.errors.some(entry=>entry.code==='SCHEMA'));
+ assert.ok(!report.errors.some(entry=>entry.code==='RGI_DUPLICATE'),'La colisión no debe depender de números Rgi.');
 });
 test('vigilancia: encabezados de Cloudflare se exigen solo al activar la bandera; GitHub no los necesita',async()=>{
  assert.equal((await verificarProduccion({fetcher:fixture({headers:false}).fetcher,expectCloudflareHeaders:false})).ok,true);

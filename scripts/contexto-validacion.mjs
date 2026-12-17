@@ -14,7 +14,17 @@ let base;
 // contra lo publicado: BEFORE puede ser una pareja todavía incompleta.
 const batchBranch = process.env.EVENT_NAME === 'push' && /^refs\/heads\/certificados\/lote-/.test(process.env.GITHUB_REF || '');
 if (batchBranch) base = commit(git('merge-base','origin/main',head).trim());
-else if (requested && /^[a-f0-9]{40}$/.test(requested) && !/^0+$/.test(requested)) base = commit(requested);
+else if (requested && /^[a-f0-9]{40}$/.test(requested) && !/^0+$/.test(requested)) {
+  try { base = commit(requested); }
+  catch (error) {
+    // Dependabot puede reconstruir una rama y dejar el BEFORE anterior fuera
+    // del checkout. Solo las ramas de trabajo pueden usar la base común.
+    // Main, tags y la base explícita de un PR conservan su control estricto.
+    const featurePush = process.env.EVENT_NAME === 'push' && /^refs\/heads\//.test(process.env.GITHUB_REF || '') && process.env.GITHUB_REF !== 'refs/heads/main';
+    if (!featurePush) throw error;
+    base = commit(git('merge-base','origin/main',head).trim());
+  }
+}
 else {
   try { base = commit(git('merge-base','origin/main',head).trim()); }
   catch { try { base = commit('HEAD^'); } catch { base = head; } }

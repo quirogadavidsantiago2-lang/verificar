@@ -54,6 +54,7 @@ export async function verificarProduccion({fetcher=globalThis.fetch,expectCloudf
   for(const path of expected.keys()){
     const match=/^data\/([A-Z0-9]{4})\.(v2|indice)\.json$/.exec(path);
     if(match&&!expected.has('data/'+match[1]+(match[2]==='v2'?'.indice':'.v2')+'.json'))add('repository',path,'PAIR');
+    if(match&&match[2]==='v2'&&expected.has('data/'+match[1]+'.json'))add('repository',path,'SCHEMA');
     const id=/^data\/([A-Z0-9]{4})/.exec(path)?.[1];if(IDS_RETIRADOS.includes(id))add('repository',path,'RETIRED');
   }
   await Promise.all(Object.entries(SITES).map(async([site,base])=>{
@@ -73,7 +74,7 @@ export async function verificarProduccion({fetcher=globalThis.fetch,expectCloudf
       const legacy=/^data\/([A-Z0-9]{4})\.json$/.exec(path);
       if(legacy){if(!validLegacy(value,legacy[1]))add(site,path,'SCHEMA');else records(value.registros,path,legacy[1]);}
       const v2=/^data\/([A-Z0-9]{4})\.v2\.json$/.exec(path);
-      if(v2){const index=loaded.get('data/'+v2[1]+'.indice.json');if(EyfRecordsV2.validatePublic(value,index).length)add(site,path,'SCHEMA');else records(index.registros,path,v2[1]);}
+      if(v2){const index=loaded.get('data/'+v2[1]+'.indice.json');if(value?.lote!==v2[1]||index?.lote!==v2[1]||EyfRecordsV2.validatePublic(value,index).length)add(site,path,'SCHEMA');else records(index.registros,path,v2[1]);}
     }
     const anulados=loaded.get('data/anulados.json');if(loaded.has('data/anulados.json')&&validarAnulados(anulados,code=>codes.has(code)).length)add(site,'data/anulados.json','ANULADOS');
     for(const path of ['/','generador/']){

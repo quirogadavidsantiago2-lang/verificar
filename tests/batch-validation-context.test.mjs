@@ -22,8 +22,8 @@ function fixture(t){
   const commit=message=>{git('commit','-m',message);return git('rev-parse','HEAD');};
   git('init','-q','--initial-branch=main');git('config','user.name','Fixture');git('config','user.email','fixture@example.invalid');git('config','core.autocrlf','false');
   put('data/OLDD.json',published);const main=commit('lote publicado sintético');git('update-ref','refs/remotes/origin/main',main);
-  const context=(before,{ref='refs/heads/'+branch,event='push'}={})=>{
-    const result=spawnSync(process.execPath,[contextScript],{cwd:root,encoding:'utf8',env:{...process.env,EVENT_NAME:event,GITHUB_REF:ref,GITHUB_OUTPUT:'',BEFORE_SHA:before,PR_BASE_SHA:''}});
+  const context=(before,{ref='refs/heads/'+branch,event='push',prBase=''}={})=>{
+    const result=spawnSync(process.execPath,[contextScript],{cwd:root,encoding:'utf8',env:{...process.env,EVENT_NAME:event,GITHUB_REF:ref,GITHUB_OUTPUT:'',BEFORE_SHA:before,PR_BASE_SHA:prBase}});
     return {...result,values:Object.fromEntries(result.stdout.trim().split(/\r?\n/).filter(Boolean).map(line=>{const i=line.indexOf('=');return[line.slice(0,i),line.slice(i+1)];}))};
   };
   const guard=(base,head='HEAD')=>spawnSync(process.env.SH_EXECUTABLE||'sh',[guardScript.replaceAll('\\','/'),base,head],{cwd:root,encoding:'utf8'});
@@ -60,4 +60,32 @@ test('CI de main: conserva BEFORE y no lo sustituye por merge-base de origin/mai
   f.put('nota.txt','segunda modificación sintética');const head=f.commit('segunda actualización de main');
   const result=f.context(before,{ref:'refs/heads/main'});
   assert.equal(result.status,0,result.stderr);assert.equal(result.values.base,before);assert.notEqual(result.values.base,f.main);assert.equal(result.values.head,head);assert.equal(result.values.solo_datos,'false');
+});
+
+test('CI de rama actualizada: BEFORE ya no alcanzable usa la base común publicada',t=>{
+  const f=fixture(t),name='dependabot/npm_and_yarn/paquete-ficticio';f.git('checkout','-b',name);
+  f.put('package.json','{"private":true}');const head=f.commit('actualización sintética de dependencia');
+  const result=f.context('f'.repeat(40),{ref:'refs/heads/'+name});
+  assert.equal(result.status,0,result.stderr);assert.equal(result.values.base,f.main);assert.equal(result.values.head,head);assert.equal(result.values.solo_datos,'false');
+});
+
+test('CI de rama: recuperar base ausente no permite editar lotes publicados',t=>{
+  const f=fixture(t);f.git('checkout','-b','revision-codigo');
+  f.put('data/OLDD.json',{...published,registros:{A123:{...row,n:'CAMBIO PROHIBIDO'}}});const head=f.commit('alteración sintética');
+  const result=f.context('f'.repeat(40),{ref:'refs/heads/revision-codigo'});
+  assert.equal(result.status,0,result.stderr);assert.equal(result.values.base,f.main);
+  assert.throws(()=>validarNuevos(result.values.base,head,{cwd:f.root}),/modificar un lote anterior/);
+  assert.notEqual(f.guard(result.values.base,head).status,0);
+});
+
+test('CI de rama: sin BEFORE disponible ni origin/main falla cerrado',t=>{
+  const f=fixture(t);f.git('checkout','-b','revision-codigo');f.put('nota.txt','fixture');f.commit('nota');f.git('update-ref','-d','refs/remotes/origin/main');
+  const result=f.context('f'.repeat(40),{ref:'refs/heads/revision-codigo'});
+  assert.notEqual(result.status,0);assert.doesNotMatch(result.stdout,/base=[a-f0-9]{40}/);
+});
+
+for(const scenario of ['main','tag','pull_request'])test('CI '+scenario+': una referencia explícita inexistente nunca se sustituye',t=>{
+  const f=fixture(t);f.put('nota.txt','fixture');f.commit('nota');
+  const result=f.context('f'.repeat(40),{ref:scenario==='tag'?'refs/tags/v1':'refs/heads/main',event:scenario==='pull_request'?'pull_request':'push',prBase:'f'.repeat(40)});
+  assert.notEqual(result.status,0);assert.doesNotMatch(result.stdout,/base=[a-f0-9]{40}/);
 });

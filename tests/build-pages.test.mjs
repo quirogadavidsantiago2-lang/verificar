@@ -88,6 +88,23 @@ test('build no limpia ni publica una salida previa con secretos o enlaces',t=>{
  const {root,put}=fixture(t);put('public/.env','NO PUBLICAR');assert.throws(()=>buildPages({root}),/salida existente/);assert.equal(readFileSync(join(root,'public/.env'),'utf8'),'NO PUBLICAR');
 });
 
+for(const state of ['ausente','JSON ilegible','esquema inválido'])test('política obligatoria: rechaza '+state+' antes de limpiar o publicar',t=>{
+ const {root,put}=fixture(t),path=join(root,'config/seguridad.json');put('public/conservar.txt','SALIDA ANTERIOR');
+ if(state==='ausente')rmSync(path);else if(state==='JSON ilegible')writeFileSync(path,'{');else put('config/seguridad.json',{version:1,bibliotecaPrivada:true});
+ assert.throws(()=>buildPages({root}),/política/i);
+ assert.equal(readFileSync(join(root,'public/conservar.txt'),'utf8'),'SALIDA ANTERIOR');
+});
+
+test('CI externo instala los motores configurados y conserva las comprobaciones de publicación',()=>{
+ const workflow=readFileSync(new URL('../.github/workflows/validar-forks.yml',import.meta.url),'utf8'),config=readFileSync(new URL('../playwright.config.mjs',import.meta.url),'utf8');
+ const required=new Set([...config.matchAll(/browserName:\s*['"]([^'"]+)['"]/g)].map(match=>match[1]));
+ const installed=/run:\s*npx playwright install([^\r\n]*)/.exec(workflow)?.[1].trim().split(/\s+/)||[];
+ for(const engine of required)assert.ok(installed.includes(engine),'El CI externo no instala '+engine);
+ assert.match(workflow,/npm audit --audit-level=high/);assert.match(workflow,/npm run build:pages/);assert.match(workflow,/contents: read/);assert.doesNotMatch(workflow,/contents: write|issues: write/);
+ assert.match(workflow,/playwright-tres-motores-/);assert.match(workflow,/actions\/upload-artifact@[a-f0-9]{40}/);
+ for(const match of workflow.matchAll(/uses:\s*(\S+)/g))assert.match(match[1],/@[a-f0-9]{40}$/);
+});
+
 test('headers conservan HTML revalidable, hash inmutable y CSP gradual compatible con generador',()=>{
  const html=headersForPath('/'),gate=headersForPath('/generador/'),hashed=headersForPath('/assets/app.123456abcdef.js'),plain=headersForPath('/assets/app.js');
  assert.equal(html['Content-Security-Policy'],VERIFIER_CSP);assert.equal(gate['Content-Security-Policy'],MINIMUM_CSP);assert.match(gate['Content-Security-Policy-Report-Only'],/script-src 'self'/);
