@@ -6,6 +6,7 @@
 import {readFile, writeFile, mkdir} from 'node:fs/promises';
 import {dirname, resolve, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import vm from 'node:vm';
 
 const [input, output] = process.argv.slice(2);
 if (!input || !output || process.argv.length !== 4) {
@@ -76,7 +77,7 @@ replace('    }\n    return deck.write({outputType: \'arraybuffer\'});',
   '      bridgeAddBolivarPptx(slide, bridgeCodes[bridgeIndex]);\n    }\n    return deck.write({outputType: \'arraybuffer\'});');
 replace('  }\n  return result.save();', '    await bridgeAddBolivarPdf(page, result, regular, bridgeCodes[bridgeIndex]);\n  }\n  return result.save();');
 
-const assets = ['vendor/qrcode-generator.js', 'generador/puente.js', 'generador/integracion.js', 'generador/diseno.js', 'generador/biblioteca.js', 'generador/experiencia.js'];
+const assets = ['vendor/qrcode-generator.js', 'generador/puente.js', 'generador/pdf-ef.js', 'generador/integracion.js', 'generador/diseno.js', 'generador/biblioteca.js', 'generador/experiencia.js'];
 const blocks = [];
 const qrLicense = await readFile(join(root, 'vendor/LICENSE-qrcode-generator.txt'), 'utf8');
 for (const asset of assets) {
@@ -88,5 +89,8 @@ replace('<script>\nconst NORMAL_TEMPLATE_B64 = ', blocks.join('\n') + '\n<script
 const theme = await readFile(join(root,'assets/portal.css'),'utf8');
 replace('\n</head>\n', '\n<style data-eyf-theme>\n'+theme+'\n</style>\n</head>\n');
 await mkdir(dirname(resolve(output)), {recursive: true});
+const upgrade={window:{}};
+vm.runInNewContext(await readFile(join(root,'generador/actualizar-biblioteca.js'),'utf8'),upgrade);
+source=upgrade.window.EyfUpgrade.webPDF(source);
 await writeFile(output, source, {encoding: 'utf8', flag: 'wx'});
 console.log('Generador local creado. No contiene credenciales y no se publicó. Mantén este HTML privado y cífralo antes de subirlo.');

@@ -23,8 +23,10 @@ function bridgeApplyRgiSuggestion(next) {
 
 function bridgeReviewEmission(participants) {
   const format = document.getElementById('exportFormat')?.value;
-  if (format === 'pdf' && currentTemplate !== 'bolivar' && location.origin !== 'http://127.0.0.1:43927')
-    throw new Error('PDF de E&F: genera el archivo PowerPoint y conviértelo con la aplicación local de E&F en este computador. Bolívar permite descargar PDF directamente. No se creó ningún lote.');
+  if (format === 'pdf' && currentTemplate !== 'bolivar' && typeof window.EyfPdfEF?.convert !== 'function')
+    throw new Error('Actualiza esta página para cargar el exportador PDF de E&F. No se creó ningún lote.');
+  if (format === 'pdf' && participants.length > 1000)
+    throw new Error('Divide la emisión PDF en hasta 1000 personas. No se creó ningún lote.');
   const rules=window.EyfDataRules;
   if(!rules || typeof rules.nombrePersonaValido!=='function')
     throw new Error('Actualiza esta página para cargar la revisión de participantes.');

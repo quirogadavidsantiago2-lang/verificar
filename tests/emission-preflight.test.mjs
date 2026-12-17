@@ -41,14 +41,14 @@ test('preflight: documento repetido con distinta puntuación se rechaza antes de
   assert.deepEqual(calls,{remote:0,confirm:0,prepare:0,publish:0,test:0,summaries:[]});
 });
 
-test('PDF E&F en línea se detiene antes de reservar o publicar un lote; Bolívar y el ejecutable local siguen disponibles',async()=>{
+test('las cuatro plantillas permiten PDF web y E&F falla antes de publicar si no carga su exportador',async()=>{
   for(const template of ['normal','bavaria','bomberos']){
     const {context,calls,begin}=fixture();
     context.currentTemplate=template;context.document.getElementById=()=>({value:'pdf'});
     context.location={origin:'https://grupo-eyf.pages.dev'};
-    await assert.rejects(begin([person]),/PDF de E&F.*No se creó ningún lote/);
+    await assert.rejects(begin([person]),/exportador PDF de E&F.*No se creó ningún lote/);
     assert.equal(calls.remote,0);assert.equal(calls.prepare,0);assert.equal(calls.publish,0);assert.equal(calls.confirm,0);
-    context.location.origin='http://127.0.0.1:43927';await begin([person]);assert.equal(calls.publish,1);
+    context.EyfPdfEF={convert:async()=>new Uint8Array()};await begin([person]);assert.equal(calls.publish,1);
   }
   const {context,calls,begin}=fixture();context.currentTemplate='bolivar';
   context.document.getElementById=()=>({value:'pdf'});context.location={origin:'https://grupo-eyf.pages.dev'};

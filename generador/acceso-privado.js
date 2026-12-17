@@ -58,12 +58,12 @@
       html=html.replace(/<script data-certbridge-build="generador\/puente\.js">[\s\S]*?<\/script>/,'');
       html=global.EyfUpgrade.transform(html);
       // Descarta también los enlaces de versiones antiguas: sus URLs pueden seguir en caché.
-      const modules='puente|integracion|biblioteca|experiencia|diseno|registros-v2|reglas-datos|almacen-privado|modo-emision|cripto-biblioteca|actualizar-biblioteca|acceso-privado|conexion-local';
+      const modules='puente|integracion|biblioteca|experiencia|diseno|registros-v2|reglas-datos|almacen-privado|modo-emision|cripto-biblioteca|actualizar-biblioteca|acceso-privado|conexion-local|pdf-ef';
       html=html.replace(new RegExp('<script\\b[^>]*\\bsrc=["\'](?:\\./)?(?:'+modules+')\\.js(?:\\?[^"\']*)?["\'][^>]*>\\s*<\\/script>','gi'),'');
       // Una copia ya integrada tampoco puede reinstalar un cliente público ni una integración antigua.
-      html=html.replace(/<script data-certbridge-build="generador\/(?:puente|integracion|biblioteca|experiencia|diseno|registros-v2|reglas-datos|almacen-privado|modo-emision)\.js">[\s\S]*?<\/script>/g,'');
+      html=html.replace(/<script data-certbridge-build="generador\/(?:puente|integracion|biblioteca|experiencia|diseno|registros-v2|reglas-datos|almacen-privado|modo-emision|pdf-ef)\.js">[\s\S]*?<\/script>/g,'');
       if(!html.includes('\n</head>\n')||!html.includes('\n</body>\n</html>'))throw Error('Esta versión del generador requiere actualizar su estructura antes de abrirse.');
-      html=html.replace('\n</head>\n','<script src="integracion.js?v=rapidez-1"><\/script><script src="biblioteca.js?v=confirmacion-1"><\/script><script src="experiencia.js?v=rapidez-1"><\/script><link rel="stylesheet" href="../assets/portal.css?v=rapidez-1">\n</head>\n');
+      html=html.replace('\n</head>\n','<script src="pdf-ef.js?v=web-1"><\/script><script src="integracion.js?v=rapidez-1"><\/script><script src="biblioteca.js?v=confirmacion-1"><\/script><script src="experiencia.js?v=rapidez-1"><\/script><link rel="stylesheet" href="../assets/portal.css?v=rapidez-1">\n</head>\n');
       html=html.replace('\n</body>\n</html>','<script src="modo-emision.js?v=rapidez-1"><\/script><script src="diseno.js?v=rapidez-1"><\/script>\n</body>\n</html>');
       checkCurrent();
       // Una conexión ya abierta sigue cifrada: evita volver a derivar y escribir la misma credencial en cada visita.

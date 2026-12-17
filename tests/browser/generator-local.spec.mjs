@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { mockGitHub } from './mock-github.mjs';
 import { pptxQRCodes, pdfQRCodes } from './artifact-qr.mjs';
+import {privateGeneratorHTML} from './private-generator.mjs';
 
 const generator = process.env.GENERADOR_LOCAL;
 const root = process.env.GENERATOR_SOURCE_ROOT || resolve(import.meta.dirname, '../..');
@@ -33,7 +34,7 @@ test('diez certificados reales: publicación automática y diez QR descargados',
 test.skip(!generator, 'Define GENERADOR_LOCAL para probar las plantillas privadas locales.');
 
 async function setup(page, { template = 'normal', format = 'pptx', includeBavariaRgi = true, failArchive = false, ...options } = {}) {
-  const html = readFileSync(generator, 'utf8'), logs = [], errors = [];
+  const html = privateGeneratorHTML(generator,root), logs = [], errors = [];
   const archives=[];
   let downloads = 0;
   page.on('console', message => logs.push(message.text())); page.on('pageerror', error => errors.push(error.message)); page.on('download', () => downloads++);
@@ -43,7 +44,7 @@ async function setup(page, { template = 'normal', format = 'pptx', includeBavari
     const url=new URL(route.request().url());
     if(url.origin!=='http://127.0.0.1:4174')return route.abort('blockedbyclient');
     const name=/\/([a-z-]+\.js)$/.exec(url.pathname)?.[1];
-    if(['puente.js','diseno.js','integracion.js','biblioteca.js','experiencia.js','cripto-biblioteca.js','actualizar-biblioteca.js'].includes(name))return route.fulfill({contentType:'text/javascript',body:readFileSync(join(root,'generador',name))});
+    if(['puente.js','diseno.js','integracion.js','biblioteca.js','experiencia.js','cripto-biblioteca.js','actualizar-biblioteca.js','pdf-ef.js'].includes(name))return route.fulfill({contentType:'text/javascript',body:readFileSync(join(root,'generador',name))});
     if(/^\/assets\/[A-Za-z0-9_./-]+$/.test(url.pathname)&&!url.pathname.includes('..'))return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.svg')?'image/svg+xml':'application/octet-stream',body:readFileSync(join(root,url.pathname.slice(1)))});
     return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
   });
@@ -105,7 +106,7 @@ function validateBatch(batch) {
     const result = spawnSync(process.execPath, [validator, dir], { encoding: 'utf8' }); expect(result.status, result.stdout + result.stderr).toBe(0);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
-for (const [template, format] of [['bavaria', 'pptx'], ['normal', 'pptx'], ['bomberos', 'pptx'], ['bolivar', 'pptx'], ['bolivar', 'pdf']]) {
+for (const [template, format] of ['bavaria','normal','bomberos','bolivar'].flatMap(template=>['pptx','pdf'].map(format=>[template,format]))) {
   test('generador real: tres personas, QR del archivo descargado ' + template + ' ' + format, async ({ page }) => {
     const state = await setup(page, { template, format, autoPublish: true });
     const event = page.waitForEvent('download'); await emit(page); const download = await event;
@@ -130,16 +131,17 @@ for (const [template, format] of [['bavaria', 'pptx'], ['normal', 'pptx'], ['bom
     await assertArchive(page,state,download,batch);
   });
 }
-for (const template of ['bavaria', 'normal', 'bomberos', 'bolivar']) test('API falla: descarga bloqueada en ' + template, async ({ page }) => {
-  const state = await setup(page, { template, failPublish: true }); await emit(page);
+for (const [template,format] of ['bavaria','normal','bomberos','bolivar'].flatMap(template=>['pptx','pdf'].map(format=>[template,format]))) test('API falla: descarga bloqueada en ' + template+' '+format, async ({ page }) => {
+  const state = await setup(page, { template,format, failPublish: true }); await emit(page);
   await expect(page.locator('#status')).toContainText('HTTP 403'); await expect(page.locator('#genBtn')).toBeEnabled();
   expect(state.downloads()).toBe(0); expect(state.api.batches).toHaveLength(0); expect(state.errors).toEqual([]);
 });
 
-for (const template of ['bavaria','normal','bomberos']) test('PDF E&F fuera del ejecutable no crea lotes: '+template,async({page})=>{
+for (const template of ['bavaria','normal','bomberos']) test('PDF E&F sin exportador cargado no crea lotes: '+template,async({page})=>{
   const state=await setup(page,{template,format:'pdf',autoPublish:true});
+  await page.evaluate(()=>{delete window.EyfPdfEF;});
   await page.locator('#genBtn').click();
-  await expect(page.locator('#status')).toContainText('PDF de E&F');
+  await expect(page.locator('#status')).toContainText('exportador PDF de E&F');
   await expect(page.locator('#status')).toContainText('No se creó ningún lote');
   await expect(page.locator('#genBtn')).toBeEnabled();
   expect(state.api.writes).toEqual([]);expect(state.api.batches).toHaveLength(0);

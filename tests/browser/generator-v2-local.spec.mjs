@@ -6,7 +6,8 @@ import {readFileSync,mkdtempSync,writeFileSync,rmSync,mkdirSync} from 'node:fs';
 import {resolve,join,sep} from 'node:path';
 import {tmpdir} from 'node:os';
 import {spawnSync} from 'node:child_process';
-import {pptxQRCodes,pdfQRCodes} from './artifact-qr.mjs';
+import {pptxQRCodes,pdfQRCodes,pdfText} from './artifact-qr.mjs';
+import {privateGeneratorHTML} from './private-generator.mjs';
 
 const generator=process.env.GENERADOR_LOCAL,root=resolve(import.meta.dirname,'../..');
 const prefix='/repos/quirogadavidsantiago2-lang/verificar',origin='http://127.0.0.1:4173';
@@ -56,7 +57,7 @@ async function mockAPI(page){
 }
 
 async function setup(page,template,format){
-  const html=readFileSync(generator,'utf8'),errors=[],external=[];
+  const html=privateGeneratorHTML(generator,root),errors=[],external=[];
   page.on('pageerror',error=>errors.push(error.message));page.on('dialog',dialog=>dialog.accept());
   await page.route('**/*',route=>{
     const url=new URL(route.request().url());if(url.origin!==origin){external.push(url.origin);return route.abort('blockedbyclient');}
@@ -92,7 +93,7 @@ function validatePair(payload,index){
   }finally{assert.ok(dir.startsWith(parent+sep));rmSync(dir,{recursive:true,force:true});}
 }
 
-for(const [template,format] of [['normal','pptx'],['bavaria','pptx'],['bomberos','pptx'],['bolivar','pptx'],['bolivar','pdf']])test('plantilla privada v2: tres personas y QR largos '+template+' '+format,async({page})=>{
+for(const [template,format] of ['normal','bavaria','bomberos','bolivar'].flatMap(template=>['pptx','pdf'].map(format=>[template,format])))test('plantilla privada v2: tres personas y QR largos '+template+' '+format,async({page})=>{
   test.setTimeout(90000);const {api,errors,external}=await setup(page,template,format);
   const event=page.waitForEvent('download');await page.locator('#genBtn').click();await expect(page.locator('#eyf-confirm')).toBeVisible();await expect(page.locator('#eyf-confirm-details')).toContainText('Producción');await page.locator('#eyf-confirm-submit').click();
   const download=await event,bytes=readFileSync(await download.path());
@@ -107,7 +108,10 @@ for(const [template,format] of [['normal','pptx'],['bavaria','pptx'],['bomberos'
     const digits=text.replace(/(?<=\d)[.,](?=\d)/g,'');
     for(const [,document]of people){expect(digits).toContain(document);expect(text).not.toContain('***'+document.slice(-3));}
   }
-  else{const pdf=await pdfQRCodes(bytes);expect(pdf.pages).toBe(3);expect(pdf.decoded.filter(url=>urls.includes(url)).sort()).toEqual(urls);}
+  else{const pdf=await pdfQRCodes(bytes);expect(pdf.pages).toBe(3);expect(pdf.decoded.filter(url=>urls.includes(url)).sort()).toEqual(urls);
+    const text=(await pdfText(bytes)).replace(/(?<=\d)[.,](?=\d)/g,'');
+    for(const [,document]of people){expect(text).toContain(document);expect(text).not.toContain('***'+document.slice(-3));}
+  }
   const publicFiles=api.publicFiles();expect(publicFiles.map(([path])=>path).sort()).toEqual(['data/'+result.payload.lote+'.indice.json','data/'+result.payload.lote+'.v2.json']);
   const published=JSON.stringify(publicFiles);for(const [name,document] of people){expect(published).not.toContain(name);expect(published).not.toContain(document);expect(published).not.toContain('***'+document.slice(-3));}
   for(const url of urls){const key=new URL(url).hash.slice(3);expect(published).not.toContain(key);expect(JSON.stringify(api.requests)).not.toContain(key);}

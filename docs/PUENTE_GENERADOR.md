@@ -49,7 +49,7 @@ $env:GENERADOR_LOCAL = 'RUTA_PRIVADA\IA_DE_CERTIFICADOS_profesional_puente.html'
 npm test
 ```
 
-Las pruebas usan fixtures y APIs simuladas; no publican emisiones reales. Las pruebas opcionales de plantillas y QR v2 requieren ese HTML privado. El PDF de E&F conserva su ejecutable local; Bolívar conserva PDF y PPTX. Cámara física y PDF local deben probarse en el equipo que los utiliza.
+Las pruebas usan fixtures y APIs simuladas; no publican emisiones reales. Las pruebas opcionales de plantillas y QR v2 requieren ese HTML privado. Las cuatro plantillas permiten PDF y PPTX en el navegador, sin ejecutable ni PowerPoint instalado. El formato elegido se guarda cifrado en la Biblioteca y su descarga espera la publicación comprobada. La prueba física de cámara fue confirmada por el propietario; repetir al cambiar de dispositivo.
 
 Los QR locales se generan con qrcode-generator MIT y el verificador distribuye jsQR con su licencia. No se cambian las plantillas ni firmas para marcar las pruebas: el sello queda dentro de su recuadro QR.
 

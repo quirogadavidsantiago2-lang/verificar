@@ -9,7 +9,7 @@ Esta lista no ejecuta cambios administrativos. La clave del generador, el token 
 - Cabeceras HTTP, recursos con hash y acceso con la misma clave/conexión comprobados en producción.
 - `EXPECT_CLOUDFLARE_HEADERS=true` activado en las variables de Actions. [Ejecución manual de vigilancia aprobada](https://github.com/quirogadavidsantiago2-lang/verificar/actions/runs/50128374755).
 - La contraseña, el token, los lotes y el repositorio privado se conservan.
-- PDF E&F: ejecutable local comprobado con Bavaria, Estándar y Bomberos; tres personas ficticias por plantilla, cédulas completas y QR preservados. La cámara física sigue pendiente de la [prueba presencial](PRUEBA-CLIENTE.md).
+- Las cuatro plantillas permiten PDF y PowerPoint directamente en la página, con guardado cifrado en la Biblioteca. La prueba de cámara física fue confirmada por el propietario; consultar la [prueba de entrega](PRUEBA-CLIENTE.md).
 
 ## Pendientes concretos
 
@@ -20,6 +20,6 @@ Esta lista no ejecuta cambios administrativos. La clave del generador, el token 
 - Revisar el [plan de separación de código y datos](SEPARAR-CODIGO-Y-DATOS.md). No mover archivos ni modificar permisos hasta aprobar la migración y comprobar compatibilidad con los QR existentes.
 - Completar los datos de identificación de la empresa, responsable de privacidad, canal de contacto, finalidades y conservación de datos con quien corresponda. La información disponible todavía es incompleta; esta entrega no afirma cumplimiento legal ni autoriza publicar datos identificables adicionales.
 - Elegir la licencia del código y distinguir los derechos sobre plantillas, firmas y material de la empresa. Esta entrega no añade una licencia ni concede permisos sobre esos materiales.
-- Mantener un registro mensual de [operación](OPERACION.md), respaldos y pruebas presenciales: cámara del teléfono, descarga de certificados y PDF E&F mediante su aplicación local.
+- Mantener un registro mensual de [operación](OPERACION.md), respaldos y pruebas de cámara, descarga de certificados y recuperación de PDF desde la Biblioteca.
 
 Si se decide una rotación de contraseña, token o cifrado, debe planificarse por separado con una prueba de recuperación. Una filtración confirmada requiere respuesta al incidente; no se debe tratar como una renovación rutinaria ni borrar evidencia.
