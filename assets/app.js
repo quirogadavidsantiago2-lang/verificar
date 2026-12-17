@@ -19,7 +19,7 @@
     test: ['aviso', 'Certificado de prueba — sin validez', 'El lote TEST está reservado para pruebas. Este código no acredita una formación ni debe aceptarse como certificado válido.']
   };
 
-  let ticket = 0, peticion = null, solicitudCamara = 0, ultimoCodigo = '', ultimoTipo = '', flujo = null, escaneando = false, ultimoQR = '', t0 = 0;
+  let ticket = 0, peticion = null, solicitudCamara = 0, ultimoCodigo = '', ultimoTipo = '', ultimoErrorRed = false, flujo = null, escaneando = false, ultimoQR = '', t0 = 0, cancelarCargaQR = null, liberarCamara = null;
   const lienzo = document.createElement('canvas');
   const ctx = lienzo.getContext('2d', { willReadFrequently: true });
 
@@ -54,9 +54,10 @@
     u.hash = fragmento;
     history[push ? 'pushState' : 'replaceState'](null, '', u);
   }
-  function error(tipo, codigo) {
+  function error(tipo, codigo, falloRed = false) {
     const [tono, titulo, detalle] = MSG[tipo];
     ultimoTipo = tipo;
+    ultimoErrorRed = tipo === 'offline' || falloRed;
     vistas.error.dataset.tono = tono;
     $('e-icono').setAttribute('href', tono === 'aviso' ? '#i-aviso' : '#i-error');
     $('e-titulo').textContent = titulo;
@@ -153,8 +154,10 @@
     // Las dos lecturas son independientes. El resultado siempre se asienta para
     // evitar rechazos sin manejar si el lote falla primero o cambia la vista.
     const estadoPendiente = (async () => {
+      let response;
+      try { response = await fetch('data/anulados.json', fetchOptions); }
+      catch (_) { return { ok: false, red: true }; }
       try {
-        const response = await fetch('data/anulados.json', fetchOptions);
         if (!response.ok) throw new Error('Estado no disponible.');
         return { ok: true, response, anulados: validarAnulados(await response.json()) };
       } catch (_) { return { ok: false }; }
@@ -194,7 +197,7 @@
     if (!registroSeguro(x)) return error('datos', codigo);
     const comprobacion = await estadoPendiente;
     if (yo !== ticket) return;
-    if (!comprobacion.ok) return error('anulaciones', codigo);
+    if (!comprobacion.ok) return error(comprobacion.red && navigator.onLine === false ? 'offline' : 'anulaciones', codigo, !!comprobacion.red);
     const { response: estado, anulados } = comprobacion;
     if (Object.prototype.hasOwnProperty.call(anulados, codigo)) {
       error('anulado', codigo);
@@ -210,16 +213,34 @@
   }
 
   // ---- Escáner ----
+  let cargasQR = 0;
   function cargarJsQR() {
-    if (window.jsQR) return Promise.resolve();
+    if (typeof window.jsQR === 'function') return Promise.resolve();
     return new Promise((ok, fallo) => {
-      const s = document.createElement('script');
-      s.src = JSQR;
-      s.onload = ok; s.onerror = fallo;
+      const s = document.createElement('script'); let terminado = false;
+      const finalizar = (e) => {
+        if (terminado) return;
+        terminado = true; clearTimeout(plazo); s.onload = s.onerror = null;
+        if (e) s.remove();
+        if (cancelarCargaQR === cancelar) cancelarCargaQR = null;
+        e ? fallo(e) : ok();
+      };
+      const cancelar = () => finalizar(new DOMException('Carga cancelada.', 'AbortError'));
+      const plazo = setTimeout(() => finalizar(new DOMException('El escáner no respondió.', 'TimeoutError')), 10000);
+      cancelarCargaQR = cancelar;
+      s.src = JSQR + (cargasQR++ ? '?reintento=' + cargasQR : '');
+      s.onload = () => finalizar(typeof window.jsQR === 'function' ? null : new Error('Decodificador no disponible.'));
+      s.onerror = () => finalizar(new Error('No se pudo cargar el decodificador.'));
       document.head.appendChild(s);
     });
   }
   function aviso(t) { $('aviso').textContent = t; $('aviso').hidden = !t; }
+  function falloCamara(solicitud) {
+    if (solicitud !== solicitudCamara) return;
+    cerrarEscaner();
+    aviso('La cámara se interrumpió. Vuelve a intentarlo o pega el enlace completo del certificado.');
+    $('btn-escanear').focus();
+  }
   async function abrirEscaner() {
     const solicitud = ++solicitudCamara;
     aviso('');
@@ -246,9 +267,14 @@
     }
     flujo = nuevoFlujo;
     const v = $('video');
-    v.srcObject = flujo;
+    const pistas = nuevoFlujo.getTracks(), interrumpida = () => falloCamara(solicitud);
+    for (const pista of pistas) pista.addEventListener('ended', interrumpida);
+    v.addEventListener('error', interrumpida);
+    liberarCamara = () => { for (const pista of pistas) pista.removeEventListener('ended', interrumpida); v.removeEventListener('error', interrumpida); };
+    if (pistas.some(pista => pista.readyState === 'ended')) return falloCamara(solicitud);
     let videoDeadline;
     try {
+      v.srcObject = flujo;
       // El permiso ya se concedió. No dejes la cámara encendida indefinidamente
       // si el navegador nunca termina de iniciar la reproducción del vídeo.
       await Promise.race([
@@ -273,6 +299,8 @@
   function cerrarEscaner() {
     solicitudCamara++;
     escaneando = false;
+    if (cancelarCargaQR) cancelarCargaQR();
+    if (liberarCamara) { liberarCamara(); liberarCamara = null; }
     if (flujo) flujo.getTracks().forEach((p) => p.stop());
     flujo = null; $('video').srcObject = null;
     $('escaner').hidden = true; $('btn-escanear').hidden = false; $('btn-escanear').disabled = false;
@@ -280,7 +308,8 @@
   function ciclo(t, solicitud) {
     if (!escaneando || solicitud !== solicitudCamara) return;
     const v = $('video');
-    if (t - t0 > 120 && v.videoWidth) {
+    try {
+    if (t - t0 > 120 && v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0) {
       t0 = t;
       const k = Math.min(1, 640 / v.videoWidth), w = Math.round(v.videoWidth * k), h = Math.round(v.videoHeight * k);
       if (lienzo.width !== w || lienzo.height !== h) { lienzo.width = w; lienzo.height = h; }
@@ -293,6 +322,7 @@
         $('escaner-msg').textContent = 'Ese QR no es de un certificado de E&F. Prueba con otro.';
       }
     }
+    } catch (_) { return falloCamara(solicitud); }
     requestAnimationFrame((siguiente) => ciclo(siguiente, solicitud));
   }
 
@@ -318,7 +348,7 @@
   window.addEventListener('pagehide', () => { invalidarConsulta(); cerrarEscaner(); });
   window.addEventListener('pageshow', event => { if (event.persisted) arrancar(); });
   window.addEventListener('popstate', arrancar);
-  window.addEventListener('online', () => { if (!vistas.error.hidden && ultimoTipo === 'offline') consultar(ultimoCodigo); });
+  window.addEventListener('online', () => { if (!vistas.error.hidden && ultimoErrorRed) consultar(ultimoCodigo); });
 
   function arrancar() {
     invalidarConsulta(); // aborta consultas pendientes también al volver al inicio o a un código inválido

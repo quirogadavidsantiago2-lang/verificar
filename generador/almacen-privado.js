@@ -31,14 +31,18 @@
     const storage=options.storage||global.sessionStorage,fetcher=options.fetch||global.fetch.bind(global),tokenKey=original.TOKEN_KEY||'verificar.githubToken';
     const privateRoot='https://api.github.com/repos/'+encodeURIComponent(owner)+'/'+encodeURIComponent(repo),publicRoot='https://api.github.com/repos/'+encodeURIComponent(original.CONFIG.owner)+'/'+encodeURIComponent(original.CONFIG.repo);
     const states=new WeakMap(),active=new Set();
+    const requestTimeoutMs=options.requestTimeoutMs===undefined?30000:options.requestTimeoutMs;
     function token(){let value;try{value=storage.getItem(tokenKey)||'';}catch{throw Error('No se puede abrir sessionStorage. Usa una ventana normal.');}if(!value)throw Error('Conecta GitHub para abrir la biblioteca privada.');return value;}
     async function api(root,path,{method='GET',body,allow404=false}={},expected){
       const saved=token();if(expected&&saved!==expected)throw Error('La conexión cambió. Vuelve a conectar GitHub.');
-      let response;try{response=await fetcher(root+path,{method,headers:{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',Authorization:'Bearer '+saved,...(body===undefined?{}:{'Content-Type':'application/json'})},cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',...(body===undefined?{}:{body:JSON.stringify(body)})});}catch{throw Error('No se pudo conectar con la biblioteca privada. No se usará almacenamiento público.');}
+      const controller=new AbortController();let timer;
+      const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();const e=Error('La biblioteca no respondió a tiempo. Vuelve a intentarlo para recuperar la emisión.');e.code='NETWORK_TIMEOUT';reject(e);},requestTimeoutMs);});
+      try{return await Promise.race([(async()=>{let response;try{response=await fetcher(root+path,{method,headers:{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',Authorization:'Bearer '+saved,...(body===undefined?{}:{'Content-Type':'application/json'})},cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal,...(body===undefined?{}:{body:JSON.stringify(body)})});}catch{throw Error('No se pudo conectar con la biblioteca privada. No se usará almacenamiento público.');}
       if(allow404&&response.status===404)return null;
       if(!response.ok){const error=Error(response.status===401||response.status===403?'GitHub rechazó el acceso a la biblioteca privada. Revisa el token y sus permisos.':'GitHub no pudo completar la operación de biblioteca privada (HTTP '+response.status+').');error.status=response.status;throw error;}
       if(response.status===204)return null;
       try{return await response.json();}catch{throw Error('GitHub devolvió una respuesta privada ilegible.');}
+      })(),deadline]);}finally{clearTimeout(timer);controller.abort();}
     }
     async function ensurePrivate(write=false,expected){
       const session=expected||token(),info=await api(privateRoot,'',{},session);

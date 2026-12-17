@@ -27,6 +27,7 @@
     const now = options.now || (() => new Date());
     const pollMs = options.pollMs === undefined ? 15000 : options.pollMs;
     const pollAttempts = options.pollAttempts === undefined ? Number.POSITIVE_INFINITY : options.pollAttempts;
+    const requestTimeoutMs = options.requestTimeoutMs === undefined ? 30000 : options.requestTimeoutMs;
     const states = new WeakMap();
     const dataBlobs = new Map();
     const apiRoot = `https://api.github.com/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}`;
@@ -56,19 +57,30 @@
         : `GitHub no pudo completar la operación (HTTP ${code}). No se entregaron certificados.`);
       e.status = code; return e;
     }
+    async function boundedRequest(url, init, read) {
+      const controller=new AbortController(),parent=activeWait&&activeWait.controller.signal;
+      let timer; const abort=()=>controller.abort();
+      const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();const e=new Error('La conexión tardó demasiado. Puedes recuperar la emisión desde Biblioteca.');e.code='NETWORK_TIMEOUT';reject(e);},requestTimeoutMs);});
+      const cancelled=new Promise((_,reject)=>{const stop=()=>{controller.abort();reject(new DOMException('Operación cancelada.','AbortError'));};if(parent){parent.addEventListener('abort',stop,{once:true});abort.stop=stop;if(parent.aborted)stop();}});
+      try{return await Promise.race([(async()=>read(await fetcher(url,{...init,signal:controller.signal})))(),deadline,cancelled]);}
+      finally{clearTimeout(timer);if(parent)parent.removeEventListener('abort',abort.stop);controller.abort();}
+    }
     async function api(path, { method = 'GET', body, allow404 = false, publicRead = false } = {}) {
       const headers = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
       const saved = publicRead ? '' : token();
       if (saved) headers.Authorization = `Bearer ${saved}`;
       if (body !== undefined) headers['Content-Type'] = 'application/json';
-      let response;
-      try { response = await fetcher(apiRoot + path, { method, headers, redirect: 'error', cache: 'no-store', ...(body === undefined ? {} : { body: JSON.stringify(body) }) }); }
-      catch (_) { throw new Error('No se pudo conectar con GitHub. No se entregaron certificados.'); }
+      return boundedRequest(apiRoot + path, { method, headers, redirect: 'error', cache: 'no-store', ...(body === undefined ? {} : { body: JSON.stringify(body) }) },async response=>{
       if (allow404 && response.status === 404) return null;
-      if (!response.ok) throw errorHTTP(response.status);
+      if (!response.ok) {
+        const e=errorHTTP(response.status),get=name=>response.headers&&response.headers.get(name),retry=get('Retry-After'),reset=get('X-RateLimit-Reset');
+        if(response.status===429||response.status===403&&(retry!==null&&retry!==undefined||get('X-RateLimit-Remaining')==='0')){e.code='RATE_LIMIT';e.retryAfterMs=Math.max(1000,Number(reset)*1000-Date.now()||0);if(retry!==null&&retry!==undefined)e.retryAfterMs=Math.max(0,Number.isFinite(Number(retry))?Number(retry)*1000:Date.parse(retry)-Date.now()||1000);}
+        throw e;
+      }
       if (response.status === 204) return null;
       try { return await response.json(); }
       catch (_) { throw new Error('GitHub devolvió una respuesta que no se puede leer.'); }
+      });
     }
     function encode(text) {
       const bytes = new TextEncoder().encode(text); let binary = '';
@@ -490,20 +502,20 @@
       }
       const url = new URL(dataPath(batch), base); url.searchParams.set('_verificar', String(now().getTime()));
       let response;
-      try { response = await fetcher(url.href, { cache: 'no-store', redirect: 'error' }); }
-      catch (_) { if (!cancelled()) status('El lote está en main, pero no se pudo consultar GitHub Pages. Comprueba la conexión y vuelve a intentarlo.'); return false; }
+      try { response = await boundedRequest(url.href, { cache: 'no-store', redirect: 'error' },async r=>({ok:r.ok,value:r.ok?await r.json():null})); }
+      catch (e) { if(e.code==='NETWORK_TIMEOUT')throw e;if (!cancelled()) status('El lote está en main, pero no se pudo consultar GitHub Pages. Comprueba la conexión y vuelve a intentarlo.'); return false; }
       if (cancelled()) return false;
       if (!response.ok) { status('El lote está en main. GitHub Pages puede tardar 1–2 minutos; vuelve a comprobar.'); return false; }
       let published;
-      try { published = await response.json(); }
+      try { published = response.value; }
       catch (_) { if (!cancelled()) status('Pages todavía no devuelve el JSON del lote. Espera 1–2 minutos y comprueba de nuevo.'); return false; }
       if (cancelled()) return false;
       if (stable(published) !== expected) { status('Pages todavía no muestra el contenido exacto del lote. Espera 1–2 minutos y comprueba de nuevo.'); return false; }
       if(batch.publicPayload){
         const indexURL=new URL('data/'+batch.lote+'.indice.json',base);indexURL.searchParams.set('_verificar',String(now().getTime()));
         let indexResponse,index;
-        try{indexResponse=await fetcher(indexURL.href,{cache:'no-store',redirect:'error'});if(!indexResponse.ok)throw new Error();index=await indexResponse.json();}
-        catch(_){if(!cancelled())status('El lote está publicado; falta confirmar su índice en Pages. Se comprobará automáticamente.');return false;}
+        try{index=await boundedRequest(indexURL.href,{cache:'no-store',redirect:'error'},async r=>{if(!r.ok)throw new Error();return r.json();});}
+        catch(e){if(e.code==='NETWORK_TIMEOUT')throw e;if(!cancelled())status('El lote está publicado; falta confirmar su índice en Pages. Se comprobará automáticamente.');return false;}
         if(cancelled())return false;
         if(stable(index)!==stable(batch.publicIndex)){status('Pages todavía no muestra el índice exacto del lote. Se comprobará automáticamente.');return false;}
       }
@@ -518,7 +530,7 @@
         let finished = false, checking = false, count = 0, timer;
         const onAbort = () => finish(new Error('Publicación cancelada. No se descargaron certificados.'));
         function finish(error) {
-          if (finished) return; finished = true; clearTimeout(timer);
+          if (finished) return; finished = true; clearTimeout(timer); if(activeWait&&activeWait.batch===batch)activeWait.controller.abort();
           if (signal) signal.removeEventListener('abort', onAbort);
           if (activeWait && activeWait.batch === batch) activeWait = null;
           checkButton.disabled = true; checkButton.hidden = true; cancelButton.hidden = true; progress.hidden = true;
@@ -530,14 +542,15 @@
           try { if (await checkPublication(batch, state.expected, () => finished)) { finish(); return; } }
           catch (e) {
             if (finished) return;
-            if (e.status === 401 || e.status === 403) status(e.message, 'error');
+            if(e.code==='RATE_LIMIT'){status('GitHub limitó temporalmente las consultas. Se reintentará respetando su plazo.');timer=setTimeout(check,Math.min(2147483647,Math.max(pollMs,e.retryAfterMs)));return;}
+            if (e.status === 401 || e.status === 403) {finish(e);return;}
             else if (/conectar con GitHub/.test(e.message)) status(e.message, 'error');
             else { finish(e); return; }
           } finally { checking = false; if (!finished) checkButton.disabled = false; }
           if (!finished && ++count < pollAttempts && pollMs > 0) timer = setTimeout(check, state.onMain ? Math.min(pollMs,5000) : pollMs);
           else if (!finished) status(statusNode.textContent + ' Usa «Comprobar publicación» cuando hayas terminado; puedes cancelar sin descargar nada.');
         }
-        activeWait = { batch, finish }; checkButton.hidden = true; checkButton.disabled = false; cancelButton.hidden = true; progress.hidden = false;
+        activeWait = { batch, finish, controller:new AbortController() }; checkButton.hidden = true; checkButton.disabled = false; cancelButton.hidden = true; progress.hidden = false;
         checkButton.onclick = () => { clearTimeout(timer); count = 0; void check(); };
         cancelButton.onclick = onAbort;
         if (signal) signal.addEventListener('abort', onAbort, { once: true });
