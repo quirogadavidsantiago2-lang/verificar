@@ -85,6 +85,7 @@ La batería incluye pruebas Node, Chromium, Firefox, WebKit y emulación de iPho
 - [Vigilancia de las dos sedes](docs/VIGILANCIA.md).
 - [Operación y recuperación](docs/OPERACION.md), [respaldo y simulacro](docs/RESPALDO.md).
 - [Decisiones pendientes del propietario](docs/PENDIENTES-ADMIN.md).
+- [Prueba presencial de cámara y PDF E&F](docs/PRUEBA-CLIENTE.md).
 
 Conexión recordada y acceso con solo la clave: [guía de conexión](docs/CONEXION.md).
 
