@@ -1,11 +1,10 @@
+import {visit} from './navigation.mjs';
 import {test,expect} from '@playwright/test';
 import {randomBytes,webcrypto} from 'node:crypto';
 import QRCode from 'qrcode';
 
 const row={n:'PERSONA FICTICIA PRIVADA',d:'***123',c:'CURSO FICTICIO',h:'8',l:'Tunja',f:'2026-12-08',i:'Instructor ficticio',r:'Rgi.980001'};
 const legacy={lote:'T3ST',creado:'2026-12-08T12:00:00Z',registros:{A123:row}},empty={version:1,anulados:{}};
-// Las consultas de red abortadas no deben condicionar la espera al evento load de Firefox.
-const visit=(page,url,options={})=>page.goto(url,{waitUntil:'domcontentloaded',...options});
 const serverDate='Tue, 08 Dec 2026 12:34:56 GMT';
 test('el lote TEST está reservado: no tiene validez ni dispara consultas de datos',async({page})=>{
   const reads=[];page.on('request',request=>{if(new URL(request.url()).pathname.includes('/data/'))reads.push(request.url());});

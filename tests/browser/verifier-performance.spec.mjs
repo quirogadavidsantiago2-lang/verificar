@@ -1,3 +1,4 @@
+import {visit} from './navigation.mjs';
 import {test,expect} from '@playwright/test';
 const batch={lote:'PERF',creado:'2026-12-09T00:00:00Z',registros:{A123:{n:'PERSONA SINTÉTICA',d:'***123',c:'CURSO',h:'8',l:'CIUDAD',f:'2026-12-09',i:'INSTRUCTOR'}}};
 const state={version:1,anulados:{}};
@@ -8,7 +9,7 @@ for(const first of ['lote','anulados'])test('consulta ambas fuentes en paralelo 
     await new Promise(resolve=>{releases[kind]=resolve;});
     await route.fulfill({json:kind==='lote'?batch:state});
   });
-  await page.goto('/?c=PERF-A123');
+  await visit(page,'/?c=PERF-A123');
   await expect.poll(()=>Object.keys(releases).sort()).toEqual(['anulados','lote']);
   expect(reads.sort()).toEqual(['anulados','lote']);
   const received=page.waitForResponse(response=>response.url().endsWith(first==='lote'?'/PERF.json':'/anulados.json'));
@@ -24,7 +25,7 @@ test('un lote inexistente conserva su error y aborta el estado pendiente',async(
   await page.route('**/data/PERF.json',async route=>{await new Promise(resolve=>{releaseLot=resolve;});await route.fulfill({status:404});});
   await page.route('**/data/PERF.indice.json',route=>route.fulfill({status:404}));
   await page.route('**/data/anulados.json',()=>{stateStarted=true;});
-  await page.goto('/?c=PERF-A123');await expect.poll(()=>stateStarted&&!!releaseLot).toBe(true);releaseLot();
+  await visit(page,'/?c=PERF-A123');await expect.poll(()=>stateStarted&&!!releaseLot).toBe(true);releaseLot();
   await expect(page.locator('#e-titulo')).toHaveText('No encontramos este certificado');
   await expect.poll(()=>failed.some(url=>url.endsWith('/anulados.json'))).toBe(true);expect(errors).toEqual([]);
 });
@@ -33,14 +34,14 @@ test('un fallo temprano de anulaciones no genera rechazo sin manejar ni tapa el 
   let releaseLot;const errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.route('**/data/PERF.json',async route=>{await new Promise(resolve=>{releaseLot=resolve;});await route.fulfill({contentType:'application/json',body:'{'});});
   await page.route('**/data/anulados.json',route=>route.abort('failed'));
-  await page.goto('/?c=PERF-A123');await expect.poll(()=>!!releaseLot).toBe(true);releaseLot();
+  await visit(page,'/?c=PERF-A123');await expect.poll(()=>!!releaseLot).toBe(true);releaseLot();
   await expect(page.locator('#e-titulo')).toHaveText('No pudimos leer el registro');expect(errors).toEqual([]);
 });
 
 test('TEST y un fragmento inválido no consultan ninguna fuente',async({page})=>{
   const requests=[];await page.route('**/data/**',route=>{requests.push(route.request().url());return route.fulfill({status:500});});
-  await page.goto('/?c=TEST-A123');await expect(page.locator('#e-titulo')).toHaveText('Certificado de prueba — sin validez');
-  await page.goto('/?c=PERF-A123#k=invalid');await expect(page.locator('#e-titulo')).toHaveText('No pudimos abrir el certificado protegido');
+  await visit(page,'/?c=TEST-A123');await expect(page.locator('#e-titulo')).toHaveText('Certificado de prueba — sin validez');
+  await visit(page,'/?c=PERF-A123#k=invalid');await expect(page.locator('#e-titulo')).toHaveText('No pudimos abrir el certificado protegido');
   expect(requests).toEqual([]);
 });
 
@@ -48,7 +49,7 @@ test('el plazo total de 15 segundos aborta ambas lecturas paralelas',async({page
   const reads=[],failed=[];page.on('requestfailed',request=>failed.push(request.url()));
   await page.clock.install({time:new Date('2026-12-09T00:00:00Z')});await page.clock.pauseAt(new Date('2026-12-09T00:00:01Z'));
   await page.route('**/data/**',route=>{reads.push(route.request().url());});
-  await page.goto('/?c=PERF-A123');await expect.poll(()=>reads.length).toBe(2);
+  await visit(page,'/?c=PERF-A123');await expect.poll(()=>reads.length).toBe(2);
   await page.clock.fastForward(15000);await expect(page.locator('#e-titulo')).toHaveText('La consulta está tardando demasiado');
   await expect.poll(()=>failed.length).toBe(2);await expect(page.locator('#v-valido')).toBeHidden();
 });

@@ -1,3 +1,4 @@
+import {visit} from './navigation.mjs';
 import {test,expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {randomBytes,webcrypto} from 'node:crypto';
@@ -31,7 +32,7 @@ for(const colorScheme of ['light','dark'])for(const state of ['inicio','cargando
       return route.fulfill({status:404,body:'Fixture únicamente'});
     });
     const target=state==='inicio'?'/':state==='DEMO'?'/?c=DEMO-AAAA':'/?c=AX00-A123'+(encrypted?'#k='+encrypted.key:'');
-    await page.goto(target);
+    await visit(page,target);
     const view=state==='inicio'?'#v-inicio':state==='cargando'?'#v-cargando':['valido-v2','DEMO'].includes(state)?'#v-valido':'#v-error';
     await expect(page.locator(view)).toBeVisible();await page.evaluate(()=>document.fonts.ready);
     // La transición de entrada dura 200 ms: mide la vista estable, no un fotograma semitransparente.

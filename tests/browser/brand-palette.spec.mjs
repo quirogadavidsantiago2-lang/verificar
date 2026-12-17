@@ -1,3 +1,4 @@
+import {visit} from './navigation.mjs';
 import {test,expect} from '@playwright/test';
 
 const record={n:'PERSONA SINTÉTICA',d:'***123',c:'CURSO DE PRUEBA',h:'8',l:'CIUDAD',f:'2026-12-09',i:'INSTRUCTOR'};
@@ -22,7 +23,7 @@ for(const colorScheme of ['light','dark'])for(const width of [390,1365])test('pa
   await page.route('**/data/MISS.indice.json',route=>route.fulfill({status:404}));
   await page.route('**/data/FAIL.json',route=>route.abort('failed'));
   const report={colorScheme,width,states:{}};
-  await page.goto('/?c=DEMO-AAAA');await expect(page.locator('#v-demo')).toBeVisible();
+  await visit(page,'/?c=DEMO-AAAA');await expect(page.locator('#v-demo')).toBeVisible();
   await expect(page.locator('#v-titulo')).toHaveText('Certificado de demostración');
   expect(await page.locator('#v-valido').getAttribute('data-tono')).toBe('aviso');
   report.states.demo=await checkState(page,'#v-valido');
@@ -31,11 +32,11 @@ for(const colorScheme of ['light','dark'])for(const width of [390,1365])test('pa
   expect(contrast(banner.color,banner.background)).toBeGreaterThanOrEqual(4.5);
   report.banner=banner;
   await page.screenshot({path:info.outputPath('demo-'+colorScheme+'-'+width+'.png'),fullPage:true,animations:'disabled'});
-  await page.goto('/?c=T3ST-A123');await expect(page.locator('#v-titulo')).toHaveText('Certificado válido');
+  await visit(page,'/?c=T3ST-A123');await expect(page.locator('#v-titulo')).toHaveText('Certificado válido');
   report.states.valid=await checkState(page,'#v-valido');await expect(page.locator('#v-demo')).toBeHidden();
-  await page.goto('/?c=MISS-A123');await expect(page.locator('#e-titulo')).toHaveText('No encontramos este certificado');
+  await visit(page,'/?c=MISS-A123');await expect(page.locator('#e-titulo')).toHaveText('No encontramos este certificado');
   report.states.warning=await checkState(page,'#v-error');
-  await page.goto('/?c=FAIL-A123');await expect(page.locator('#e-titulo')).toHaveText('No pudimos consultar el certificado');
+  await visit(page,'/?c=FAIL-A123');await expect(page.locator('#e-titulo')).toHaveText('No pudimos consultar el certificado');
   report.states.error=await checkState(page,'#v-error');
   expect(report.states.demo.state.background).toBe('rgb(237, 243, 246)');
   expect(report.states.warning.state.background).toBe('rgb(237, 243, 246)');

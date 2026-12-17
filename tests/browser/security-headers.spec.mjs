@@ -1,3 +1,4 @@
+import {visit} from './navigation.mjs';
 import {test,expect} from '@playwright/test';
 import {spawn} from 'node:child_process';
 import {resolve} from 'node:path';
@@ -18,7 +19,7 @@ async function encryptedFixture(){
 }
 
 test('verificador aplica CSP y cabeceras compartidas sin bloquear la consulta pública',async({page})=>{
- await recordViolations(page);const response=await page.goto(base+'/?c=DEMO-AAAA');await expect(page.locator('#v-demo')).toBeVisible();
+ await recordViolations(page);const response=await visit(page,base+'/?c=DEMO-AAAA');await expect(page.locator('#v-demo')).toBeVisible();
  for(const[name,value]of Object.entries(headersForPath('/')))expect(response.headers()[name.toLowerCase()]).toBe(value);
  expect(response.headers()['content-security-policy']).toBe(VERIFIER_CSP);expect(await page.evaluate(()=>enforcedViolations)).toEqual([]);
 });
@@ -26,14 +27,14 @@ for(const revoked of [false,true])test('CSP real permite consultar un certificad
  const fixture=await encryptedFixture();await recordViolations(page);
  await page.route('**/data/C5P0.v2.json',route=>route.fulfill({json:fixture.value}));
  await page.route('**/data/anulados.json',route=>route.fulfill({json:{version:1,anulados:revoked?{[fixture.code]:{fecha:'2026-12-08T12:00:00Z',motivo:'Anulación ficticia de comprobación CSP'}}:{}}}));
- const response=await page.goto(base+'/?c='+fixture.code+'#k='+fixture.key);
+ const response=await visit(page,base+'/?c='+fixture.code+'#k='+fixture.key);
  expect(response.headers()['content-security-policy']).toBe(VERIFIER_CSP);
  if(revoked){await expect(page.locator('#e-titulo')).toHaveText('Certificado anulado');await expect(page.locator('#v-valido')).toBeHidden();}
  else{await expect(page.locator('#v-valido')).toBeVisible();await expect(page.locator('#v-nombre')).toHaveText(fixture.record.n);}
  expect(await page.evaluate(()=>enforcedViolations)).toEqual([]);
 });
 test('acceso del generador conserva inline compatible y CSP estricta solo en Report-Only',async({page})=>{
- await recordViolations(page);const response=await page.goto(base+'/generador/');await expect(page.locator('#private-open')).toBeEnabled();await expect(page.locator('#private-password')).toBeVisible();
+ await recordViolations(page);const response=await visit(page,base+'/generador/');await expect(page.locator('#private-open')).toBeEnabled();await expect(page.locator('#private-password')).toBeVisible();
  expect(response.headers()['content-security-policy']).toBe(MINIMUM_CSP);expect(response.headers()['content-security-policy-report-only']).toContain("script-src 'self'");
  expect(await page.evaluate(()=>getComputedStyle(document.querySelector('main')).backgroundColor)).toBe('rgb(255, 255, 255)');expect(await page.evaluate(()=>enforcedViolations)).toEqual([]);
 });
@@ -43,7 +44,7 @@ test('404 no expone archivos internos y conserva nosniff, CSP y revalidación',a
  }
 });
 test('frame-ancestors impide incrustar el verificador en otra página',async({page})=>{
- await page.goto(base+'/404.html');
+ await visit(page,base+'/404.html');
  const response=page.waitForResponse(response=>response.url()===base+'/');
  await page.evaluate(()=>{window.fixtureFrameLoaded=false;const frame=document.createElement('iframe');frame.src='/';frame.id='blocked-frame';frame.onload=()=>{window.fixtureFrameLoaded=true;};document.body.append(frame);});
  await response;await page.waitForFunction(()=>window.fixtureFrameLoaded);

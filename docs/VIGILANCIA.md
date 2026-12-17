@@ -18,6 +18,8 @@ El monitor no abre `verificar-privado`, no descifra certificados, no usa la clav
 
 ## Encabezados de Cloudflare
 
+**Estado comprobado el 17 de diciembre de 2026:** el nuevo build está publicado y `EXPECT_CLOUDFLARE_HEADERS=true` está activado. La [ejecución manual](https://github.com/quirogadavidsantiago2-lang/verificar/actions/runs/50128374755) terminó correctamente. Las siguientes instrucciones sirven para instalaciones nuevas o recuperación.
+
 La variable de Actions **`EXPECT_CLOUDFLARE_HEADERS` permanece en `false` por defecto** hasta que el propietario cambie el build de Cloudflare al artefacto aprobado y confirme que `_headers` se está aplicando. No activar esta exigencia por el mero hecho de haber integrado el código.
 
 Después de verificar un despliegue nuevo, el propietario puede establecer esa variable de repositorio en `true`. El monitor exigirá encabezados de CSP, protección de tipo MIME, referrer y permisos en Cloudflare, incluida la política de reporte del generador. No exige estos encabezados a GitHub Pages: ese alojamiento no aplica el archivo `_headers` de Cloudflare.
