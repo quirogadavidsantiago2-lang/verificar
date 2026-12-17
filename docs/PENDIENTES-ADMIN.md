@@ -9,6 +9,7 @@ Esta lista no ejecuta cambios administrativos. La clave del generador, el token 
 - Cabeceras HTTP, recursos con hash y acceso con la misma clave/conexión comprobados en producción.
 - `EXPECT_CLOUDFLARE_HEADERS=true` activado en las variables de Actions. [Ejecución manual de vigilancia aprobada](https://github.com/quirogadavidsantiago2-lang/verificar/actions/runs/50128374755).
 - La contraseña, el token, los lotes y el repositorio privado se conservan.
+- PDF E&F: ejecutable local comprobado con Bavaria, Estándar y Bomberos; tres personas ficticias por plantilla, cédulas completas y QR preservados. La cámara física sigue pendiente de la [prueba presencial](PRUEBA-CLIENTE.md).
 
 ## Pendientes concretos
 

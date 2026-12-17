@@ -18,7 +18,7 @@ function fixture({date={valid:true,day:9,second:null,month:12,year:2026},course=
   const experience={stage(){},manual:()=>false,confirm:async summary=>{calls.confirm++;calls.summaries.push(summary);return true;}};
   const context={
     window:{EyfDataRules:rules,CertBridge:bridge,EyfExperience:experience,EyfLibrary:{},EyfVaultCrypto:{},EyfEmissionMode:{isTest:()=>testMode}},
-    document:{addEventListener(){}},CertBridge:bridge,EyfExperience:experience,currentTemplate:'normal',incluirRegBavaria:{checked:true},
+    document:{addEventListener(){},getElementById:()=>({value:'pptx'})},CertBridge:bridge,EyfExperience:experience,currentTemplate:'normal',incluirRegBavaria:{checked:true},
     regInicioInput:{value:'77'},regInicioBavariaInput:{value:'88'},updateLivePreview(){},leerRgi:()=>0,
     courseDate:()=>date,horasInput:{value:hours},ciudadInput:{value:place},instructorNombreInput:{value:instructor},cursoInput:{value:course},
     monthNames:months,templateNames:{normal:'E&F',bavaria:'Bavaria',bolivar:'Bolívar',bomberos:'Bomberos'},
@@ -39,6 +39,35 @@ test('preflight: documento repetido con distinta puntuación se rechaza antes de
   });
   assert.deepEqual(participants,original);assert.equal(untouched(context),inputs);
   assert.deepEqual(calls,{remote:0,confirm:0,prepare:0,publish:0,test:0,summaries:[]});
+});
+
+test('PDF E&F en línea se detiene antes de reservar o publicar un lote; Bolívar y el ejecutable local siguen disponibles',async()=>{
+  for(const template of ['normal','bavaria','bomberos']){
+    const {context,calls,begin}=fixture();
+    context.currentTemplate=template;context.document.getElementById=()=>({value:'pdf'});
+    context.location={origin:'https://grupo-eyf.pages.dev'};
+    await assert.rejects(begin([person]),/PDF de E&F.*No se creó ningún lote/);
+    assert.equal(calls.remote,0);assert.equal(calls.prepare,0);assert.equal(calls.publish,0);assert.equal(calls.confirm,0);
+    context.location.origin='http://127.0.0.1:43927';await begin([person]);assert.equal(calls.publish,1);
+  }
+  const {context,calls,begin}=fixture();context.currentTemplate='bolivar';
+  context.document.getElementById=()=>({value:'pdf'});context.location={origin:'https://grupo-eyf.pages.dev'};
+  await begin([person]);assert.equal(calls.publish,1);
+});
+
+test('fecha y Rgi se ajustan a su caja sin mover firmas, QR, documentos ni otras plantillas',()=>{
+  const {context}=fixture();
+  const other='<p:sp><a:r><a:rPr sz="1800"/><a:t>Documento 001.234.567</a:t></a:r></p:sp>';
+  const date='<p:sp><a:xfrm><a:off x="764432" y="5095952"/><a:ext cx="6210795" cy="646331"/></a:xfrm><a:bodyPr><a:spAutoFit/></a:bodyPr><a:r><a:rPr sz="1800"/><a:t>Dado en CIUDAD FICTICIA, a los 9 y 10 días del mes de diciembre de 2026.</a:t></a:r><a:r><a:rPr lang="es-CO"/><a:t>Registro número Rgi.1002</a:t></a:r><a:endParaRPr sz="1800"/></p:sp>';
+  const xml='<p:spTree>'+other+date+'<p:pic>firma y QR intactos</p:pic></p:spTree>';
+  for(const template of ['normal','bomberos']){
+    const result=context.bridgeFitCertificateDate(xml,template);
+    assert.ok(result.includes(other));assert.ok(result.includes('<p:pic>firma y QR intactos</p:pic>'));
+    assert.ok(result.includes('<a:off x="764432" y="5095952"/>'));assert.ok(result.includes('<a:ext cx="6210795" cy="646331"/>'));
+    assert.ok(result.includes('<a:normAutofit/>'));assert.equal((result.match(/sz="1400"/g)||[]).length,3);
+    assert.equal(context.bridgeFitCertificateDate(result,template),result);
+  }
+  for(const template of ['bavaria','bolivar'])assert.equal(context.bridgeFitCertificateDate(xml,template),xml);
 });
 
 test('preflight: archivos vacíos, filas incompletas y nombres inválidos señalan el participante sin consumir Rgi',async()=>{

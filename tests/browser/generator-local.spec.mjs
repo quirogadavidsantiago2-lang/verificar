@@ -135,6 +135,16 @@ for (const template of ['bavaria', 'normal', 'bomberos', 'bolivar']) test('API f
   await expect(page.locator('#status')).toContainText('HTTP 403'); await expect(page.locator('#genBtn')).toBeEnabled();
   expect(state.downloads()).toBe(0); expect(state.api.batches).toHaveLength(0); expect(state.errors).toEqual([]);
 });
+
+for (const template of ['bavaria','normal','bomberos']) test('PDF E&F fuera del ejecutable no crea lotes: '+template,async({page})=>{
+  const state=await setup(page,{template,format:'pdf',autoPublish:true});
+  await page.locator('#genBtn').click();
+  await expect(page.locator('#status')).toContainText('PDF de E&F');
+  await expect(page.locator('#status')).toContainText('No se creó ningún lote');
+  await expect(page.locator('#genBtn')).toBeEnabled();
+  expect(state.api.writes).toEqual([]);expect(state.api.batches).toHaveLength(0);
+  expect(state.archives).toHaveLength(0);expect(state.downloads()).toBe(0);expect(state.errors).toEqual([]);
+});
 for (const scenario of ['merge', 'pages-missing', 'pages-different']) test('generador bloquea descarga pendiente: ' + scenario, async ({ page }) => {
   const state = await setup(page, { differentPages: scenario === 'pages-different' });
   if (scenario !== 'merge') state.api.main = true; if (scenario === 'pages-different') state.api.pages = true;

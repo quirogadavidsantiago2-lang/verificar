@@ -22,6 +22,9 @@ function bridgeApplyRgiSuggestion(next) {
 }
 
 function bridgeReviewEmission(participants) {
+  const format = document.getElementById('exportFormat')?.value;
+  if (format === 'pdf' && currentTemplate !== 'bolivar' && location.origin !== 'http://127.0.0.1:43927')
+    throw new Error('PDF de E&F: genera el archivo PowerPoint y conviértelo con la aplicación local de E&F en este computador. Bolívar permite descargar PDF directamente. No se creó ningún lote.');
   const rules=window.EyfDataRules;
   if(!rules || typeof rules.nombrePersonaValido!=='function')
     throw new Error('Actualiza esta página para cargar la revisión de participantes.');
@@ -104,10 +107,25 @@ async function bridgeFinishEmission(batch, blob, name) {
   downloadCertificate(blob,name);
 }
 
+function bridgeFitCertificateDate(xml, template) {
+  // The inherited 18 pt date can grow into the signature after PowerPoint
+  // substitutes the template font. Keep it inside its original text box.
+  if (template === 'normal' || template === 'bomberos') {
+    xml = xml.replace(/<p:sp\b[\s\S]*?<\/p:sp>/g, shape => {
+      if (!shape.includes('Dado en ') || !shape.includes('Registro número Rgi.')) return shape;
+      return shape.replace(/(<a:(?:rPr|endParaRPr)\b)([^>]*?)(\/?)>/g, (_, open, attrs, end) =>
+        open + attrs.replace(/\s+sz="[^"]*"/g, '') + ' sz="1400"' + end + '>')
+        .replace(/<a:spAutoFit\s*\/>/g, '<a:normAutofit/>');
+    });
+  }
+  return xml;
+}
+
 function bridgeDecoratePptxSlide(zip, xml, rels, slideNumber, certificate, template) {
   if (!certificate || !/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(certificate.code)
       || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(certificate.qrDataUrl))
     throw new Error('El QR del certificado no es válido.');
+  xml = bridgeFitCertificateDate(xml, template);
   const emu = points => Math.round(points * 12700);
   const top = template === 'bomberos' ? 237 : 247;
   const test = certificate.isTest === true;
