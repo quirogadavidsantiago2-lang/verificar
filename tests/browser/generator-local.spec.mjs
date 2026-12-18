@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { mockGitHub } from './mock-github.mjs';
 import { pptxQRCodes, pdfQRCodes } from './artifact-qr.mjs';
 import {privateGeneratorHTML} from './private-generator.mjs';
+import {tenParticipants} from './ten-participants.mjs';
 
 const generator = process.env.GENERADOR_LOCAL;
 const root = process.env.GENERATOR_SOURCE_ROOT || resolve(import.meta.dirname, '../..');
@@ -33,7 +34,7 @@ test('diez certificados reales: publicación automática y diez QR descargados',
 });
 test.skip(!generator, 'Define GENERADOR_LOCAL para probar las plantillas privadas locales.');
 
-async function setup(page, { template = 'normal', format = 'pptx', includeBavariaRgi = true, failArchive = false, ...options } = {}) {
+async function setup(page, { template = 'normal', format = 'pptx', includeBavariaRgi = true, failArchive = false, participants=people, ...options } = {}) {
   const html = privateGeneratorHTML(generator,root), logs = [], errors = [];
   const archives=[];
   let downloads = 0;
@@ -80,7 +81,7 @@ async function setup(page, { template = 'normal', format = 'pptx', includeBavari
     incluirRegBavaria.checked = includeBavariaRgi;
     document.getElementById('exportFormat').value = format;
     goToStep(5); checkReady();
-  }, { template, format, people, includeBavariaRgi });
+  }, { template, format, people:participants, includeBavariaRgi });
   await expect(page.locator('#genBtn')).toBeEnabled();
   return { api, logs, errors, archives, downloads: () => downloads };
 }
@@ -132,7 +133,7 @@ for (const [template, format] of ['bavaria','normal','bomberos','bolivar'].flatM
   });
 }
 for (const [template,format] of ['bavaria','normal','bomberos','bolivar'].flatMap(template=>['pptx','pdf'].map(format=>[template,format]))) test('API falla: descarga bloqueada en ' + template+' '+format, async ({ page }) => {
-  const state = await setup(page, { template,format, failPublish: true }); await emit(page);
+  const state = await setup(page, { template,format,participants:tenParticipants, failPublish: true }); await emit(page);
   await expect(page.locator('#status')).toContainText('HTTP 403'); await expect(page.locator('#genBtn')).toBeEnabled();
   expect(state.downloads()).toBe(0); expect(state.api.batches).toHaveLength(0); expect(state.errors).toEqual([]);
 });
@@ -181,4 +182,11 @@ test('fallo de archivo cifrado bloquea la descarga del generador real',async({pa
   await expect(page.locator('#status')).toContainText('El archivo quedó protegido para recuperación');
   await expect(page.locator('#genBtn')).toBeEnabled();expect(state.downloads()).toBe(0);
   expect(await page.evaluate(()=>fixtureArchiveState.waits)).toBe(0);
+});
+
+for(const template of ['normal','bavaria','bomberos','bolivar'])test('diez personas: fallo al guardar el PDF cifrado bloquea '+template,async({page})=>{
+  const state=await setup(page,{template,format:'pdf',participants:tenParticipants,failArchive:true,automaticMerge:true});await emit(page);
+  await expect(page.locator('#status')).toContainText('El archivo quedó protegido para recuperación');
+  await expect(page.locator('#genBtn')).toBeEnabled();expect(state.downloads()).toBe(0);
+  expect(state.archives).toHaveLength(1);expect(await page.evaluate(()=>fixtureArchiveState.waits)).toBe(0);expect(state.errors).toEqual([]);
 });

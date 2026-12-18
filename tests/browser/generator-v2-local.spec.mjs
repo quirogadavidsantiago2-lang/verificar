@@ -8,6 +8,7 @@ import {tmpdir} from 'node:os';
 import {spawnSync} from 'node:child_process';
 import {pptxQRCodes,pdfQRCodes,pdfText} from './artifact-qr.mjs';
 import {privateGeneratorHTML} from './private-generator.mjs';
+import {tenParticipants,extendedCourse} from './ten-participants.mjs';
 
 const generator=process.env.GENERADOR_LOCAL,root=resolve(import.meta.dirname,'../..');
 const prefix='/repos/quirogadavidsantiago2-lang/verificar',origin='http://127.0.0.1:4173';
@@ -56,8 +57,9 @@ async function mockAPI(page){
   return state;
 }
 
-async function setup(page,template,format){
+async function setup(page,template,format,participants=people){
   const html=privateGeneratorHTML(generator,root),errors=[],external=[];
+  const archives=[];
   page.on('pageerror',error=>errors.push(error.message));page.on('dialog',dialog=>dialog.accept());
   await page.route('**/*',route=>{
     const url=new URL(route.request().url());if(url.origin!==origin){external.push(url.origin);return route.abort('blockedbyclient');}
@@ -73,16 +75,28 @@ async function setup(page,template,format){
   });
   const api=await mockAPI(page);await page.goto(origin+'/generador-local-v2');await page.waitForFunction(()=>typeof setTemplate==='function'&&window.EyfExperience);
   for(const name of ['reglas-datos.js','registros-v2.js','modo-emision.js'])await page.addScriptTag({path:join(root,'generador',name)});
-  await page.evaluate(({template,format,people,token})=>{
+  await page.addScriptTag({path:join(root,'generador/cripto-biblioteca.js')});
+  await page.exposeBinding('__fixtureArchive',async(_,entry)=>{
+    archives.push(entry);
+    return {metadataPath:'biblioteca/entradas/'+entry.lote+'.eyf',filePath:'biblioteca/archivos/'+entry.lote+'.eyf',fileSha:'e'.repeat(40)};
+  });
+  await page.evaluate(async({template,format,people,token,extendedCourse})=>{
+    const key=await crypto.subtle.importKey('raw',new TextEncoder().encode('synthetic-v2-library-password'),'PBKDF2',false,['deriveKey']);
+    await EyfCrypto.install(key,crypto.getRandomValues(new Uint8Array(16)));
     const bridge=CertBridge;window.fixtureArchiveCalls=0;
-    window.CertBridge={...bridge,prepare:async records=>{const batch=await bridge.prepare(records);window.fixtureV2Batch=batch;return batch;}};
-    CertBridge.setToken(token);window.EyfVaultCrypto={};
-    window.EyfLibrary={archive:async()=>{fixtureArchiveCalls++;},markPublished:async()=>{}};
+    window.CertBridge={...bridge,
+      prepare:async records=>{const batch=await bridge.prepare(records);window.fixtureV2Batch=batch;return batch;},
+      stageArchive:async(batch,metadata,artifact)=>{const result=await window.__fixtureArchive({lote:batch.lote,metadata,artifact});fixtureArchiveCalls++;return result;},
+      listLibrary:async()=>[],listPendingLibrary:async()=>[],
+      waitForPublication:async(...args)=>{if(fixtureArchiveCalls!==1)throw Error('La descarga no puede preceder al archivo cifrado.');return bridge.waitForPublication(...args);}
+    };
+    CertBridge.setToken(token);
     setTemplate(template);rows=people;cursoInput.value='CURSO SINTETICO';horasInput.value='20';ciudadInput.value='CIUDAD SINTETICA';diaInput.value='9';mesInput.value='diciembre';anioInput.value='2026';instructorNombreInput.value='INSTRUCTOR SINTETICO';incluirRegBavaria.checked=true;
+    if(people.length===10){cursoInput.value=extendedCourse.course;ciudadInput.value=extendedCourse.city;instructorNombreInput.value=extendedCourse.instructor;diaInput.value='17';dosDiasToggle.checked=true;dia2Input.value='18';}
     document.getElementById('exportFormat').value=format;goToStep(5);renderPreview();checkReady();
-  },{template,format,people,token});
+  },{template,format,people:participants,token,extendedCourse});
   await expect(page.locator('#eyf-test-mode')).toHaveCount(0);expect(await page.evaluate(()=>EyfEmissionMode.isTest())).toBe(false);await expect(page.locator('#genBtn')).toBeEnabled();
-  return {api,errors,external};
+  return {api,errors,external,archives};
 }
 
 function validatePair(payload,index){
@@ -93,27 +107,41 @@ function validatePair(payload,index){
   }finally{assert.ok(dir.startsWith(parent+sep));rmSync(dir,{recursive:true,force:true});}
 }
 
-for(const [template,format] of ['normal','bavaria','bomberos','bolivar'].flatMap(template=>['pptx','pdf'].map(format=>[template,format])))test('plantilla privada v2: tres personas y QR largos '+template+' '+format,async({page})=>{
-  test.setTimeout(90000);const {api,errors,external}=await setup(page,template,format);
+for(const [label,participants]of [['tres',people],['diez',tenParticipants]])for(const [template,format] of ['normal','bavaria','bomberos','bolivar'].flatMap(template=>['pptx','pdf'].map(format=>[template,format])))test('plantilla privada v2: '+label+' personas y QR largos '+template+' '+format,async({page})=>{
+  test.setTimeout(120000);const {api,errors,external,archives}=await setup(page,template,format,participants);
   const event=page.waitForEvent('download');await page.locator('#genBtn').click();await expect(page.locator('#eyf-confirm')).toBeVisible();await expect(page.locator('#eyf-confirm-details')).toContainText('Producción');await page.locator('#eyf-confirm-submit').click();
   const download=await event,bytes=readFileSync(await download.path());
   // Optional private evidence stays outside the repository and is never a CI artifact.
-  if(process.env.EYF_PRIVATE_ARTIFACT_DIR){const destination=resolve(process.env.EYF_PRIVATE_ARTIFACT_DIR);expect(destination.startsWith(root+sep)||destination===root).toBe(false);mkdirSync(destination,{recursive:true});writeFileSync(join(destination,template+'.'+format),bytes);}
+  const destination=process.env.EYF_PRIVATE_ARTIFACT_DIR?resolve(process.env.EYF_PRIVATE_ARTIFACT_DIR,participants.length+'-personas'):null;
+  if(destination){expect(destination.startsWith(root+sep)||destination===root).toBe(false);mkdirSync(destination,{recursive:true});writeFileSync(join(destination,template+'.'+format),bytes);}
   const result=await page.evaluate(()=>({payload:fixtureV2Batch.publicPayload,index:fixtureV2Batch.publicIndex,codes:fixtureV2Batch.codes,archives:fixtureArchiveCalls}));
-  expect(api.main).toBe(true);expect(result.archives).toBe(1);expect(result.codes).toHaveLength(3);validatePair(result.payload,result.index);
+  expect(api.main).toBe(true);expect(result.archives).toBe(1);expect(result.codes).toHaveLength(participants.length);validatePair(result.payload,result.index);
+  expect(new Set(result.codes.map(item=>item.code)).size).toBe(participants.length);
+  expect(archives).toHaveLength(1);
+  const restored=await page.evaluate(async entry=>({metadata:JSON.parse(new TextDecoder().decode(await EyfVaultCrypto.decrypt(entry.metadata))),bytes:[...await EyfVaultCrypto.decrypt(entry.artifact)]}),archives[0]);
+  expect(Buffer.from(restored.bytes)).toEqual(bytes);expect(restored.metadata.count).toBe(participants.length);expect(restored.metadata.file.name.endsWith('.'+format)).toBe(true);
+  expect(restored.metadata.verificationUrls).toEqual(Object.fromEntries(result.codes.map(item=>[item.registro,item.url])));
+  const registered=Object.values(result.index.registros).map(record=>record.r);
+  if(template==='bolivar')expect(registered.every(value=>value===undefined)).toBe(true);
+  else{
+    expect(registered.sort((a,b)=>Number(a.slice(4))-Number(b.slice(4)))).toEqual(participants.map((_,index)=>'Rgi.'+(1002+index)));
+    await expect(page.locator(template==='bavaria'?'#regInicioBavaria':'#regInicio')).toHaveValue(String(1002+participants.length));
+  }
   const urls=result.codes.map(item=>item.url).sort();for(const url of urls)expect(new URL(url).hash).toMatch(/^#k=[A-Za-z0-9_-]{43}$/);
-  if(format==='pptx'){const slides=await pptxQRCodes(bytes);expect(slides).toHaveLength(3);expect(slides.flatMap(slide=>slide.decoded.filter(url=>urls.includes(url))).sort()).toEqual(urls);
+  if(format==='pptx'){const slides=await pptxQRCodes(bytes);expect(slides).toHaveLength(participants.length);expect(slides.flatMap(slide=>slide.decoded.filter(url=>urls.includes(url))).sort()).toEqual(urls);
+    for(let i=0;i<participants.length;i++){expect(slides[i].decoded).toContain(result.codes[i].url);expect(slides[i].xml.replace(/(?<=\d)[.,](?=\d)/g,'')).toContain(participants[i][1]);}
     const text=slides.map(slide=>[...slide.xml.matchAll(/<a:t(?:\s[^>]*)?>([\s\S]*?)<\/a:t>/g)].map(match=>match[1]).join('')).join('\n');
     // Bolívar formats the same full document with thousands separators.
     const digits=text.replace(/(?<=\d)[.,](?=\d)/g,'');
-    for(const [,document]of people){expect(digits).toContain(document);expect(text).not.toContain('***'+document.slice(-3));}
+    for(const [,document]of participants){expect(digits).toContain(document);expect(text).not.toContain('***'+document.slice(-3));}
   }
-  else{const pdf=await pdfQRCodes(bytes);expect(pdf.pages).toBe(3);expect(pdf.decoded.filter(url=>urls.includes(url)).sort()).toEqual(urls);
+  else{const pdf=await pdfQRCodes(bytes);expect(pdf.pages).toBe(participants.length);expect(pdf.decoded.filter(url=>urls.includes(url)).sort()).toEqual(urls);
     const text=(await pdfText(bytes)).replace(/(?<=\d)[.,](?=\d)/g,'');
-    for(const [,document]of people){expect(text).toContain(document);expect(text).not.toContain('***'+document.slice(-3));}
+    for(const [,document]of participants){expect(text).toContain(document);expect(text).not.toContain('***'+document.slice(-3));}
   }
   const publicFiles=api.publicFiles();expect(publicFiles.map(([path])=>path).sort()).toEqual(['data/'+result.payload.lote+'.indice.json','data/'+result.payload.lote+'.v2.json']);
-  const published=JSON.stringify(publicFiles);for(const [name,document] of people){expect(published).not.toContain(name);expect(published).not.toContain(document);expect(published).not.toContain('***'+document.slice(-3));}
+  const published=JSON.stringify(publicFiles);for(const [name,document] of participants){expect(published).not.toContain(name);expect(published).not.toContain(document);expect(published).not.toContain('***'+document.slice(-3));}
   for(const url of urls){const key=new URL(url).hash.slice(3);expect(published).not.toContain(key);expect(JSON.stringify(api.requests)).not.toContain(key);}
   expect(errors).toEqual([]);expect(external).toEqual([]);expect(api.unexpected).toEqual([]);
+  if(destination)writeFileSync(join(destination,template+'-'+format+'-checks.json'),JSON.stringify({template,format,people:participants.length,uniqueCodes:true,encryptedArchiveRestored:true,artifactBytes:bytes.length,verificationURLSHA256:result.codes.map(item=>createHash('sha256').update(item.url).digest('hex'))},null,2));
 });
