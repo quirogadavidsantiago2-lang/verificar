@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-const publicSpecs = /(?:verificar|verifier-[\w-]+|brand-palette|accessibility|security-headers|pdf-web)\.spec\.mjs$/;
+const publicSpecs = /(?:verificar|verifier-[\w-]+|brand-palette|accessibility|security-headers|pdf-web|qr-brand)\.spec\.mjs$/;
 const chromiumOptions = process.env.PW_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PW_CHROMIUM_EXECUTABLE } : {};
 export default defineConfig({
   testDir: './tests/browser', fullyParallel: true, workers: 2, timeout: 30_000,

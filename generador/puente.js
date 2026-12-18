@@ -146,13 +146,44 @@
       const qr = global.qrcode(0, 'H'); qr.addData(url, 'Byte'); qr.make();
       const cells = qr.getModuleCount(), scale = 6, margin = 4;
       const canvas = doc.createElement('canvas'); canvas.width = canvas.height = (cells + margin * 2) * scale;
-      const ctx = canvas.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.fillStyle = '#000';
-      for (let row = 0; row < cells; row++) for (let col = 0; col < cells; col++) if (qr.isDark(row, col)) ctx.fillRect((col + margin) * scale, (row + margin) * scale, scale, scale);
-      // Identidad central contenida; mantiene los localizadores y el margen QR completos.
-      const side=Math.round(cells*scale*.17), x=(canvas.width-side)/2, y=(canvas.height-side)/2;
-      ctx.fillStyle='#fff';ctx.fillRect(x-3,y-3,side+6,side+6);
-      ctx.fillStyle='#102e42';ctx.font='bold '+Math.round(side*.42)+'px Arial';ctx.textAlign='center';ctx.textBaseline='middle';
-      ctx.fillText('E&F',canvas.width/2,canvas.height/2+1,side-4);
+      const ctx = canvas.getContext('2d'), navy='#102e42', red='#d72830';
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      const rounded=(x,y,w,h,r,color)=>{
+        ctx.beginPath();ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);ctx.quadraticCurveTo(x+w,y,x+w,y+r);
+        ctx.lineTo(x+w,y+h-r);ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);ctx.lineTo(x+r,y+h);
+        ctx.quadraticCurveTo(x,y+h,x,y+h-r);ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.closePath();
+        ctx.fillStyle=color;ctx.fill();
+      };
+      ctx.fillStyle=navy;
+      for(let row=0;row<cells;row++)for(let col=0;col<cells;col++){
+        const finder=(row<7&&col<7)||(row<7&&col>=cells-7)||(row>=cells-7&&col<7);
+        if(!finder&&qr.isDark(row,col))ctx.fillRect((col+margin)*scale,(row+margin)*scale,scale,scale);
+      }
+      // Keep each finder at its exact 7-module position and preserve the quiet
+      // zone. Only its corners and colors change; data modules remain square.
+      for(const [col,row]of [[0,0],[cells-7,0],[0,cells-7]]){
+        const x=(col+margin)*scale,y=(row+margin)*scale;
+        rounded(x,y,7*scale,7*scale,1.5*scale,red);
+        rounded(x+scale,y+scale,5*scale,5*scale,.9*scale,'#fff');
+        rounded(x+2*scale,y+2*scale,3*scale,3*scale,.55*scale,navy);
+      }
+      // A restrained central badge leaves room for the protected URL's data.
+      const side=(Math.floor(cells*.23)|1)*scale,x=(canvas.width-side)/2,y=(canvas.height-side)/2;
+      rounded(x-4,y-4,side+8,side+8,side*.2,'#fff');
+      rounded(x,y,side,side,side*.18,navy);
+      rounded(x+2,y+2,side-4,side-4,side*.16,'#fff');
+      rounded(x+4,y+4,side-8,side-8,side*.15,red);
+      rounded(x+5.5,y+5.5,side-11,side-11,side*.13,'#fff');
+      // Vector EF monogram: the reference's red E and navy F remain sharp at
+      // every QR size without loading an image or depending on an installed font.
+      const unit=side*.66/180,lx=x+side*.17,ly=y+side*.2;
+      const polygon=(points,color)=>{ctx.beginPath();points.forEach(([px,py],index)=>index?ctx.lineTo(lx+px*unit,ly+py*unit):ctx.moveTo(lx+px*unit,ly+py*unit));ctx.closePath();ctx.fillStyle=color;ctx.fill();};
+      polygon([[20,5],[100,5],[85,28],[16,28]],red);
+      polygon([[13,36],[42,36],[36,58],[82,58],[67,81],[31,81],[27,94],[69,94],[54,117],[0,117]],red);
+      polygon([[112,5],[180,5],[165,28],[108,28]],navy);
+      polygon([[103,36],[133,36],[128,56],[164,56],[149,79],[121,79],[109,117],[78,117]],navy);
+      ctx.fillStyle=red;ctx.font='bold '+Math.max(4,Math.round(side*.075))+'px Arial';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillText('GRUPO EMPRESARIAL',canvas.width/2,y+side*.76,side*.82);
       return canvas.toDataURL('image/png');
     }
     function populate(batch, records, usedLots, usedRecords) {

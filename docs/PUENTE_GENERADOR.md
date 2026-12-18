@@ -53,6 +53,8 @@ Las pruebas usan fixtures y APIs simuladas; no publican emisiones reales. Las pr
 
 Los QR locales se generan con qrcode-generator MIT y el verificador distribuye jsQR con su licencia. No se cambian las plantillas ni firmas para marcar las pruebas: el sello queda dentro de su recuadro QR.
 
+Los certificados nuevos usan QR con módulos azul oscuro, localizadores rojos redondeados y un emblema EF con «Grupo Empresarial» y doble marco en el centro. Cada QR conserva su enlace único; el estilo no sustituye ni modifica el lote o su clave. Se mantiene la corrección H y el margen blanco. Los certificados ya emitidos conservan su imagen QR original.
+
 Consulta [BIBLIOTECA.md](BIBLIOTECA.md), [SEGURIDAD.md](SEGURIDAD.md) y [AJUSTES_GITHUB.md](AJUSTES_GITHUB.md). El historial público previo no fue purgado ni reescrito.
 
 Conexión recordada y acceso con solo la clave: [guía de conexión](CONEXION.md).
