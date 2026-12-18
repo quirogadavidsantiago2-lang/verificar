@@ -6,7 +6,9 @@ En el generador en línea, **Bavaria, Estándar, Bomberos y Bolívar permiten el
 
 El PDF de E&F usa los fondos, firmas y QR del PPTX generado en memoria; no envía el archivo a un conversor externo. Los datos y materiales privados se mantienen en el flujo cifrado existente. Si falta el módulo PDF, se detiene la emisión antes de reservar o publicar un lote.
 
-La revisión local usa tres personas ficticias por plantilla y API simulada. Comprobar en cada equipo de entrega:
+La revisión local incluye lotes de tres y diez personas ficticias por plantilla, en PDF y PowerPoint, con API simulada. La ronda de diez cubre nombres largos, tildes, apóstrofos, documento con ceros iniciales, curso e instructor largos y una fecha de dos días. No publica esos lotes ni consume Rgi reales.
+
+El texto del PPTX se ajusta dentro de sus recuadros antes de convertir o descargar. Los tamaños quedan guardados en el archivo para que PowerPoint también los respete al exportar sin abrir su editor. Si un texto exigiría letras menores de 8 puntos, se pide acortarlo en lugar de emitir un certificado ilegible. Comprobar en cada equipo de entrega:
 
 1. Elegir una plantilla, seleccionar PDF, confirmar los datos y abrir la descarga cuando termine la publicación.
 2. Revisar número de páginas, nombre, **cédula completa**, curso, fecha, Rgi y firmas.
@@ -14,6 +16,15 @@ La revisión local usa tres personas ficticias por plantilla y API simulada. Com
 4. Abrir la Biblioteca y descargar esa misma copia PDF; debe conservar sus páginas, códigos y contenido. Descargar de nuevo no emite otro lote ni consume otro Rgi.
 
 Los archivos de prueba son locales y sus lotes no existen en producción. No entregar esas pruebas como certificados válidos. La Biblioteca guarda el formato elegido al emitir; no genera automáticamente una segunda copia en el otro formato.
+
+## Ronda ampliada del 17 de diciembre de 2026
+
+- Diez participantes ficticios por cada una de las cuatro plantillas, en ambos formatos: 80 certificados. También se conserva la regresión de tres participantes por plantilla y formato.
+- Cada QR coincide con el enlace protegido de su propia persona, sin repetir códigos dentro del lote. La copia cifrada de la Biblioteca se descifra en la prueba y coincide byte por byte con la descarga.
+- Cédulas completas, incluido un documento con ceros iniciales; Rgi consecutivos y siguiente número sugerido correcto. Bolívar conserva su funcionamiento sin Rgi.
+- Revisión visual de las 40 páginas PDF web y de otras 40 páginas obtenidas al exportar los PPTX con PowerPoint instalado. Los 80 QR renderizados a 300 dpi se decodifican y coinciden con su persona; esta comprobación no sustituye la cámara física.
+- Corregido el desbordamiento de nombres, curso e instructor largos en PowerPoint: tamaños de letra persistidos y fecha de Bavaria dentro del espacio libre antes de las firmas. No se recortan los textos ni se desplazan firmas o QR.
+- Las pruebas usan transporte simulado, materiales privados locales y datos ficticios. No publican lotes, no guardan archivos de prueba en la Biblioteca real y no modifican la clave ni la conexión del propietario.
 
 ## Cámara del teléfono
 

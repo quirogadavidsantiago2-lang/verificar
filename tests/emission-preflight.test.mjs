@@ -70,6 +70,38 @@ test('fecha y Rgi se ajustan a su caja sin mover firmas, QR, documentos ni otras
   for(const template of ['bavaria','bolivar'])assert.equal(context.bridgeFitCertificateDate(xml,template),xml);
 });
 
+test('nombres, cursos e instructor largos no hacen crecer las cajas sobre campos vecinos',()=>{
+  const {context}=fixture();
+  const text='<p:sp><p:spPr><a:xfrm><a:off x="100" y="200"/><a:ext cx="500" cy="646331"/></a:xfrm></p:spPr><p:txBody><a:bodyPr><a:spAutoFit/></a:bodyPr><a:p><a:r><a:t>NOMBRE LARGO / Cédula 0001234010</a:t></a:r></a:p></p:txBody></p:sp>';
+  const date='<p:sp><p:spPr><a:xfrm><a:off x="832434" y="5071024"/><a:ext cx="6210795" cy="307777"/></a:xfrm></p:spPr><p:txBody><a:bodyPr><a:spAutoFit/></a:bodyPr><a:p><a:r><a:t>Dado en CIUDAD FICTICIA</a:t></a:r></a:p></p:txBody></p:sp>';
+  const picture='<p:pic><p:spPr>FIRMA INTACTA</p:spPr></p:pic>',xml='<p:spTree>'+text+date+picture+'</p:spTree>';
+  for(const template of ['normal','bavaria','bomberos']){
+    const result=context.bridgeFitCertificateText(xml,template);
+    assert.ok(!result.includes('<a:spAutoFit/>'));assert.equal((result.match(/<a:normAutofit\/>/g)||[]).length,2);
+    assert.ok(result.includes('Cédula 0001234010'));assert.ok(result.includes(picture));
+    assert.ok(result.includes('<a:off x="100" y="200"/>'));assert.ok(result.includes('cx="500" cy="646331"'));
+    assert.ok(result.includes('cx="6210795" cy="'+(template==='bavaria'?'609600':'307777')+'"'));
+    assert.equal(context.bridgeFitCertificateText(result,template),result);
+  }
+  assert.equal(context.bridgeFitCertificateText(xml,'bolivar'),xml);
+});
+
+test('el ajuste persiste el tamaño de fuente sin truncar nombres largos ni conservar párrafos vacíos',()=>{
+  const {context}=fixture(),name='ALEJANDRA MARÍA FERNANDA RODRÍGUEZ CASTELLANOS';
+  const shape='<p:sp><p:spPr><a:xfrm><a:off x="696427" y="3431258"/><a:ext cx="6350000" cy="461665"/></a:xfrm></p:spPr><p:txBody><a:bodyPr><a:spAutoFit/></a:bodyPr><a:p><a:r><a:rPr sz="2400"><a:latin typeface="Algerian"/></a:rPr><a:t>'+name+'</a:t></a:r></a:p><a:p><a:r><a:t> </a:t></a:r></a:p></p:txBody></p:sp>';
+  const fitted=context.bridgeFitCertificateText(shape,'normal');
+  assert.ok(fitted.includes(name));assert.ok(fitted.includes('typeface="Algerian"'));
+  assert.equal((fitted.match(/<a:p>/g)||[]).length,1);
+  const size=Number(/<a:rPr\b[^>]*\bsz="(\d+)"/.exec(fitted)[1]);assert.ok(size<2400&&size>=800);
+  assert.ok(fitted.includes('cx="6350000" cy="461665"'));assert.equal(context.bridgeFitCertificateText(fitted,'normal'),fitted);
+});
+
+test('un texto excesivo se rechaza en vez de producir letras ilegibles',()=>{
+  const {context}=fixture();
+  const shape='<p:sp><p:spPr><a:xfrm><a:off x="696427" y="3431258"/><a:ext cx="6350000" cy="461665"/></a:xfrm></p:spPr><p:txBody><a:bodyPr><a:spAutoFit/></a:bodyPr><a:p><a:r><a:rPr sz="2400"><a:latin typeface="Algerian"/></a:rPr><a:t>'+('NOMBRE '.repeat(15)).trim()+'</a:t></a:r></a:p></p:txBody></p:sp>';
+  assert.throws(()=>context.bridgeFitCertificateText(shape,'normal'),/demasiado largo|no cabe/);
+});
+
 test('preflight: archivos vacíos, filas incompletas y nombres inválidos señalan el participante sin consumir Rgi',async()=>{
   for(const [participants,expected] of [
     [[],/Participantes.*al menos una/],

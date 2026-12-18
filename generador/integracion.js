@@ -123,11 +123,87 @@ function bridgeFitCertificateDate(xml, template) {
   return xml;
 }
 
+function bridgeFitCertificateText(xml, template) {
+  if(!['normal','bavaria','bomberos'].includes(template))return xml;
+  xml=bridgeFitCertificateDate(xml,template);
+  return xml.replace(/<p:sp\b[\s\S]*?<\/p:sp>/g,shape=>{
+    if(!shape.includes('<p:txBody>'))return shape;
+    // Unlike spAutoFit, normAutofit keeps long names, courses and instructor
+    // captions inside the template's box rather than growing over other fields.
+    // Bavaria's original date box only accommodates one line; reserve the
+    // existing free space before the signatures for its date and optional Rgi.
+    if(template==='bavaria'&&shape.includes('Dado en '))
+      shape=shape.replace(/(<a:ext\b[^>]*\bcy=")(\d+)(")/,(_,start,height,end)=>start+Math.max(Number(height),609600)+end);
+    return bridgeFitTextShape(shape.replace(/<a:spAutoFit\s*\/>/g,'<a:normAutofit/>'));
+  });
+}
+
+function bridgeFitTextShape(shape) {
+  const extent=/<a:ext\b[^>]*\bcx="(\d+)"[^>]*\bcy="(\d+)"/.exec(shape);
+  const body=/<a:bodyPr\b([^>]*)>/.exec(shape);
+  if(!extent||!body)return shape;
+  const attribute=(text,key,fallback)=>{const match=new RegExp('\\b'+key+'="([^"]*)"').exec(text);return match?match[1]:fallback;};
+  const width=Number(extent[1])/12700-(Number(attribute(body[1],'lIns',91440))+Number(attribute(body[1],'rIns',91440)))/12700;
+  const height=Number(extent[2])/12700-(Number(attribute(body[1],'tIns',45720))+Number(attribute(body[1],'bIns',45720)))/12700;
+  if(width<=0||height<=0)return shape;
+  const unescape=text=>text.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,'&');
+  const textOf=paragraph=>Array.from(paragraph.matchAll(/<a:t(?:\s[^>]*)?>([\s\S]*?)<\/a:t>/g),match=>unescape(match[1])).join('');
+  // Empty trailing paragraphs otherwise retain a full inherited line height.
+  shape=shape.replace(/<a:p(?:\s[^>]*)?>[\s\S]*?<\/a:p>/g,paragraph=>textOf(paragraph).trim()?paragraph:'');
+  const paragraphs=Array.from(shape.matchAll(/<a:p(?:\s[^>]*)?>[\s\S]*?<\/a:p>/g),match=>Array.from(match[0].matchAll(/<a:r>([\s\S]*?)<\/a:r>/g),run=>{
+    const props=/<a:rPr\b([^>]*)/.exec(run[1])?.[1]||'';
+    const family=/<a:latin\b[^>]*\btypeface="([^"]+)"/.exec(run[1])?.[1]||'Arial';
+    return {text:textOf(run[1]),size:Number(attribute(props,'sz',1800))/100,bold:attribute(props,'b','0')==='1',italic:attribute(props,'i','0')==='1',family:/Atma|^\+/.test(family)?'Arial':family};
+  })).filter(runs=>runs.some(run=>run.text.trim()));
+  if(!paragraphs.length)return shape;
+  const context=typeof document.createElement==='function'?document.createElement('canvas').getContext('2d'):null;
+  const measure=(text,run,size)=>{
+    // A browser may substitute the decorative name font even when Office has
+    // it installed. Leave a conservative width for uppercase Algerian names.
+    const conservative=/Algerian/i.test(run.family)?text.length*size*.7:0;
+    if(!context)return Math.max(text.length*size*.65,conservative);
+    context.font=(run.italic?'italic ':'')+(run.bold?'bold ':'')+size+'px "'+run.family.replace(/["\\]/g,'')+'", Arial';
+    return Math.max(context.measureText(text).width*1.03,conservative);
+  };
+  const singleLine=shape.includes('typeface="Algerian"');
+  const fits=scale=>{
+    let totalHeight=0;
+    for(const runs of paragraphs){
+      let used=0,lineSize=0;
+      for(const run of runs){
+        const size=run.size*scale;
+        for(const token of run.text.split(/(\s+)/u).filter(Boolean)){
+          const length=measure(token,run,size);
+          if(length>width)return false;
+          if(used+length>width&&used){if(singleLine)return false;totalHeight+=lineSize*1.2;used=0;lineSize=0;}
+          if(!used&&!token.trim())continue;
+          used+=length;lineSize=Math.max(lineSize,size);
+        }
+      }
+      totalHeight+=lineSize*1.2;
+    }
+    return totalHeight<=height;
+  };
+  let scale=1;
+  for(let attempt=0;attempt<36&&!fits(scale);attempt++)scale*=.96;
+  if(!fits(scale))throw new Error('El texto no cabe en esta plantilla. Acorta el nombre, curso, ciudad o instructor antes de emitir.');
+  if(paragraphs.some(runs=>runs.some(run=>run.text.trim()&&run.size*scale<8)))
+    throw new Error('El texto es demasiado largo para conservar una lectura clara. Acorta el nombre, curso, ciudad o instructor antes de emitir.');
+  // PowerPoint's headless export does not recalculate normAutofit. Persist the
+  // fitted run sizes as well, so opening/exporting gives the same bounded text.
+  if(scale<.999){
+    const scaled=attrs=>Math.max(100,Math.floor(Number(attribute(attrs,'sz',1800))*scale/10)*10);
+    shape=shape.replace(/(<a:(?:rPr|defRPr|endParaRPr)\b)([^>]*?)(\/?)>/g,(_,start,attrs,end)=>start+attrs.replace(/\s+sz="[^"]*"/g,'')+' sz="'+scaled(attrs)+'"'+end+'>');
+    shape=shape.replace(/<a:r>(?!\s*<a:rPr\b)/g,'<a:r><a:rPr sz="'+scaled('')+'"/>');
+  }
+  return shape;
+}
+
 function bridgeDecoratePptxSlide(zip, xml, rels, slideNumber, certificate, template) {
   if (!certificate || !/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(certificate.code)
       || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(certificate.qrDataUrl))
     throw new Error('El QR del certificado no es válido.');
-  xml = bridgeFitCertificateDate(xml, template);
+  xml = bridgeFitCertificateText(xml, template);
   const emu = points => Math.round(points * 12700);
   const top = template === 'bomberos' ? 237 : 247;
   const test = certificate.isTest === true;
