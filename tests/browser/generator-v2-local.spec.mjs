@@ -6,6 +6,7 @@ import {readFileSync,mkdtempSync,writeFileSync,rmSync,mkdirSync} from 'node:fs';
 import {resolve,join,sep} from 'node:path';
 import {tmpdir} from 'node:os';
 import {spawnSync} from 'node:child_process';
+import JSZip from 'jszip';
 import {pptxQRCodes,pdfQRCodes,pdfText} from './artifact-qr.mjs';
 import {privateGeneratorHTML} from './private-generator.mjs';
 import {tenParticipants,extendedCourse} from './ten-participants.mjs';
@@ -106,6 +107,22 @@ function validatePair(payload,index){
     const checked=spawnSync(process.execPath,[join(root,'scripts/validate-data.mjs'),dir],{cwd:dir,encoding:'utf8',timeout:20000});expect(checked.status,checked.stdout+checked.stderr).toBe(0);
   }finally{assert.ok(dir.startsWith(parent+sep));rmSync(dir,{recursive:true,force:true});}
 }
+
+for(const template of ['normal','bavaria','bomberos','bolivar'])test('PowerPoint abre XML con puntuación en '+template,async({page})=>{
+  test.setTimeout(120000);
+  const participants=[["ANA, O'NEILL; JR. & CÍA.",'800000123'],['JOSÉ “PEPE” PÉREZ','800000456'],['LUIS <HIJO> RUIZ','800000789']];
+  const {errors}=await setup(page,template,'pptx',participants);
+  await page.evaluate(()=>{document.getElementById('ciudad').value='SAN $'+String.fromCharCode(96)+' JOSÉ';});
+  const event=page.waitForEvent('download');await page.locator('#genBtn').click();await page.locator('#eyf-confirm-submit').click();
+  const bytes=readFileSync(await (await event).path()),zip=await JSZip.loadAsync(bytes);
+  const xmls=await Promise.all(Object.keys(zip.files).filter(name=>/\.(?:xml|rels)$/.test(name)).map(async name=>[name,await zip.file(name).async('string')]));
+  const malformed=await page.evaluate(files=>files.filter(([,xml])=>new DOMParser().parseFromString(xml,'application/xml').querySelector('parsererror')).map(([name])=>name),xmls);
+  expect(malformed).toEqual([]);
+  const slideText=await page.evaluate(files=>files.filter(([name])=>/^ppt\/slides\/slide\d+\.xml$/.test(name)).map(([,xml])=>new DOMParser().parseFromString(xml,'application/xml').documentElement.textContent),xmls);
+  for(const text of slideText)expect(text).toContain('SAN $'+String.fromCharCode(96)+' JOSÉ');
+  expect(errors).toEqual([]);
+  if(process.env.EYF_PUNCTUATION_DIR)writeFileSync(join(process.env.EYF_PUNCTUATION_DIR,template+'.pptx'),bytes);
+});
 
 for(const [label,participants]of [['tres',people],['diez',tenParticipants]])for(const [template,format] of ['normal','bavaria','bomberos','bolivar'].flatMap(template=>['pptx','pdf'].map(format=>[template,format])))test('plantilla privada v2: '+label+' personas y QR largos '+template+' '+format,async({page})=>{
   test.setTimeout(120000);const {api,errors,external,archives}=await setup(page,template,format,participants);

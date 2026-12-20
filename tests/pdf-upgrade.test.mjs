@@ -5,6 +5,13 @@ import vm from 'node:vm';
 const context={window:{}};
 vm.runInNewContext(readFileSync(new URL('../generador/actualizar-biblioteca.js',import.meta.url),'utf8'),context);
 const upgrade=context.window.EyfUpgrade.webPDF;
+
+test('la fecha de Bavaria conserva literalmente los signos del lugar al exportar',()=>{
+  const source="xml = xml.replace('Dado en Tunja, a los XX días del mes de XXXXX de 2026.', fechaRgiXml);";
+  const result=upgrade(source);
+  assert.ok(result.includes("replace('Dado en Tunja, a los XX días del mes de XXXXX de 2026.', () => fechaRgiXml)"));
+  assert.equal(upgrade(result),result);
+});
 const oldBlock="if(format === 'pdf'){\n      if(location.protocol === 'file:') throw new Error('Abre el ejecutable.');\n      const response = await fetch('/exportar-pdf', {method: 'POST', headers: {'X-Generador-Certificados': '1'}, body: blob});\n      if(!response.ok) throw new Error(await response.text());\n      output = await response.blob();\n    }";
 test('PDF web migra el manejador privado sin cambiar plantillas, firmas ni participantes',()=>{
   const html='<html><head>\n<script>const library="</head>";</script>\n</head>\n<body><script>const template="SYNTHETIC_PRIVATE_BYTES";'+oldBlock+'</script></body></html>';
