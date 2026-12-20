@@ -35,9 +35,9 @@ test('nuevas reglas: horas deben ser decimales positivos finitos',()=>{
   for(const h of [8,'8','1,5','0.5',0.5])assert.deepEqual(validarRegistroNuevo({...row,h}),[]);
   for(const h of [0,-1,Infinity,NaN,'0','-3','Infinity','1e3','0x10',' ','dos'])assert.ok(validarRegistroNuevo({...row,h}).length);
 });
-test('nuevas reglas: nombres sin dobles espacios, comillas, & ni controles',()=>{
-  assert.deepEqual(validarRegistroNuevo({...row,n:'José Peña'}),[]);
-  for(const n of ['Ana  Pérez',' Ana Pérez','Ana Pérez ','Ana "Pérez"',"Ana 'Pérez'",'Ana “Pérez”','Ana & Pérez','Ana\tPérez','Ana\u200bPérez'])assert.ok(validarRegistroNuevo({...row,n}).length);
+test('nombres admiten puntuación y espacios y requieren texto de una línea',()=>{
+  for(const n of ['José Peña','Ana  Pérez',' Ana Pérez','Ana Pérez ','Ana "Pérez"',"Ana 'Pérez'",'Ana “Pérez”','Ana & Pérez','Ana, Pérez; Jr.'])assert.deepEqual(validarRegistroNuevo({...row,n}),[]);
+  for(const n of ['','  ','Ana\tPérez','Ana\u200bPérez'])assert.ok(validarRegistroNuevo({...row,n}).length);
 });
 test('nuevas reglas: Rgi uniforme, máscara y campos exactos',()=>{
   const batch=lot();batch.registros.P002={...row,n:'Segunda persona',r:'Rgi.1003'};assert.deepEqual(validarLoteNuevo(batch),[]);
