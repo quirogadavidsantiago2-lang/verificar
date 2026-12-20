@@ -3,6 +3,9 @@
   'use strict';
   function webPDF(input){
     input=input.replace(/\r\n/g,'\n');
+    // Preserve literal city text when replacing the date in a Bavaria slide.
+    input=input.replaceAll("xml = xml.replace('Dado en Tunja, a los XX días del mes de XXXXX de 2026.', fechaRgiXml);",
+      "xml = xml.replace('Dado en Tunja, a los XX días del mes de XXXXX de 2026.', () => fechaRgiXml);");
     const original=/if\(format === 'pdf'\)\{\s*if\(location\.protocol === 'file:'\) throw new Error\('[^']*'\);\s*const response = await fetch\('\/exportar-pdf', \{method: 'POST', headers: \{'X-Generador-Certificados': '1'\}, body: blob\}\);\s*if\(!response\.ok\) throw new Error\(await response\.text\(\)\);\s*output = await response\.blob\(\);\s*\}/g;
     let count=0;
     input=input.replace(original,()=>{count++;return "if(format === 'pdf'){\n      output = new Blob([await EyfPdfEF.convert(blob)], {type:'application/pdf'});\n    }";});
