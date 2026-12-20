@@ -107,8 +107,8 @@ test('preflight: archivos vacíos, filas incompletas y nombres inválidos señal
     [[],/Participantes.*al menos una/],
     [[person,[]],/Participante 2.*nombre/],
     [[person,['OTRA PERSONA','']],/Participante 2.*documento/],
-    [[person,['ANA  PÉREZ','002345678']],/Participante 2.*nombre/],
-    [[person,['ANA "PÉREZ"','002345678']],/Participante 2.*nombre/],
+    [[person,['   ','002345678']],/Participante 2.*nombre/],
+    [[person,['ANA\tPÉREZ','002345678']],/Participante 2.*nombre/],
   ]){
     const {context,calls,begin}=fixture(),original=structuredClone(participants),inputs=untouched(context);
     await assert.rejects(begin(participants),expected);
@@ -152,6 +152,15 @@ test('preflight: nombres con apóstrofos y documentos con ceros iniciales llegan
   for(const row of batch.registros){assert.equal(row.f,'9 y 10 de diciembre de 2026');assert.equal(row.h,'1,5');assert.deepEqual(rules.validarRegistroNuevo(row),[]);}
 });
 
+test('preflight: acepta nombres con puntuación habitual sin modificarlos',async()=>{
+  const {calls,begin}=fixture();
+  const participants=[["ANA, O'NEILL; JR. & CÍA.",'0001234568'],['JOSÉ “PEPE” PÉREZ','0001234569']];
+  const batch=await begin(participants);
+  assert.deepEqual(calls.summaries[0].people,participants);
+  assert.deepEqual(Array.from(batch.registros,row=>row.n),participants.map(([name])=>name));
+  for(const row of batch.registros)assert.deepEqual(rules.validarRegistroNuevo(row),[]);
+});
+
 test('preflight: una prueba aplica los mismos controles sin consultar ni publicar en producción',async()=>{
   const {calls,begin}=fixture({testMode:true});
   await assert.rejects(begin([person,person]),/repetido/);
@@ -160,10 +169,10 @@ test('preflight: una prueba aplica los mismos controles sin consultar ni publica
   assert.equal(calls.remote,0);assert.equal(calls.prepare,0);assert.equal(calls.publish,0);
 });
 
-test('reglas compartidas: apóstrofos internos se admiten y comillas, dobles apóstrofos y controles se rechazan',()=>{
+test('reglas compartidas: nombres con puntuación se aceptan y controles se rechazan',()=>{
   const row={d:'***123',c:'CURSO',h:'8',l:'CIUDAD',f:'9 de diciembre de 2026',i:'INSTRUCTOR'};
-  for(const n of ["O'NEILL PÉREZ",'D’ANGELO PÉREZ','JOSÉ ÁNGEL PEÑA'])assert.deepEqual(rules.validarRegistroNuevo({...row,n}),[]);
-  for(const n of ["'O'NEILL'",'‘D’ANGELO’',"O''NEILL",'D’’ANGELO','ANA & PÉREZ','ANA “PÉREZ”','ANA\u200bPÉREZ','ANA  PÉREZ'])assert.ok(rules.validarRegistroNuevo({...row,n}).length,n);
+  for(const n of ["O'NEILL PÉREZ",'D’ANGELO PÉREZ','JOSÉ ÁNGEL PEÑA',"'O'NEILL'",'‘D’ANGELO’',"O''NEILL",'D’’ANGELO','ANA & PÉREZ','ANA “PÉREZ”','ANA  PÉREZ','ANA, PÉREZ; JR.'])assert.deepEqual(rules.validarRegistroNuevo({...row,n}),[]);
+  for(const n of ['','  ','ANA\nPÉREZ','ANA\u200bPÉREZ'])assert.ok(rules.validarRegistroNuevo({...row,n}).length,n);
 });
 
 test('reglas compartidas: el segundo día debe ser posterior y ambos deben existir en el calendario',()=>{

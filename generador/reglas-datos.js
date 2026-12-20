@@ -27,10 +27,7 @@ function fechaCursoValida(value) {
   return fechaCalendarioValida(year, month, +match[1]) && (!match[2] || (+match[2] > +match[1] && fechaCalendarioValida(year, month, +match[2])));
 }
 function nombrePersonaValido(value) {
-  if (typeof value !== 'string' || !value.trim() || value !== value.trim()) return false;
-  // An apostrophe inside a surname is part of the name, not a quoted phrase.
-  const text = value.normalize('NFC').replace(/(?<=\p{L})['’](?=\p{L})/gu, '');
-  return !/\s{2,}|["'`´«»“”„‟‘’‚‛&]|[\p{Cc}\p{Cf}]/u.test(text);
+  return typeof value === 'string' && !!value.trim() && !/[\p{Cc}\p{Cf}]/u.test(value);
 }
 function validarRegistroNuevo(row) {
   const errors = [];
@@ -38,7 +35,7 @@ function validarRegistroNuevo(row) {
   if (Object.keys(row).some(key => ![...campos,'r'].includes(key))) errors.push('El registro contiene campos no permitidos.');
   for (const key of campos) if (key !== 'h' && (typeof row[key] !== 'string' || !row[key].trim())) errors.push('Falta un campo obligatorio de texto.');
   if (typeof row.n === 'string' && !nombrePersonaValido(row.n))
-    errors.push('El nombre no admite espacios repetidos, comillas, & ni caracteres de control; el apóstrofo se admite solo entre letras.');
+    errors.push('El nombre debe contener texto en una sola línea.');
   if (typeof row.d !== 'string' || !/^\*{3}\d{1,3}$/.test(row.d)) errors.push('El documento debe estar enmascarado con los últimos tres dígitos.');
   const hours = typeof row.h === 'number' ? row.h : typeof row.h === 'string' && /^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(row.h) ? Number(row.h.replace(',', '.')) : NaN;
   if (!Number.isFinite(hours) || hours <= 0) errors.push('Las horas deben ser un número positivo.');

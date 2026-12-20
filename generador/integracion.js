@@ -46,7 +46,7 @@ function bridgeReviewEmission(participants) {
     issues.push(date.valid&&date.second!==null&&date.second<=date.day?'Fecha: el segundo día debe ser posterior al primero. Para una sola fecha, desactiva «Dos días».':'Fecha: selecciona un día, mes y año reales.');
   for(const [index,participant] of participants.entries()){
     const [name,id]=Array.isArray(participant)?participant:[],label='Participante '+(index+1);
-    if(!rules.nombrePersonaValido(name))issues.push(label+': revisa el nombre; usa un solo espacio entre palabras y evita comillas o &. Los apóstrofos entre letras sí se admiten.');
+    if(!rules.nombrePersonaValido(name))issues.push(label+': escribe un nombre en una sola línea.');
     const digits=typeof id==='string'?id.replace(/\D/g,''):'';
     if(!digits)issues.push(label+': falta un documento con dígitos.');
     else if(documents.has(digits))issues.push(label+': el documento está repetido respecto al participante '+documents.get(digits)+'. Conserva una sola fila por persona.');
