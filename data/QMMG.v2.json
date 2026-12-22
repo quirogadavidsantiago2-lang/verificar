@@ -1,0 +1,23 @@
+{
+  "v": 2,
+  "lote": "QMMG",
+  "creado": "2026-12-20T21:43:48.663Z",
+  "registros": {
+    "I3PD": {
+      "iv": "Ggz8w2HO/BTYxHf1",
+      "data": "yQv4OAAGM0u6eb3B2uc53i3Do+GK2jamKFw3lHU2fTaNrMTNm+jjPHi/13nwtIMuifOua7Hb6cCA8LzYue0p241RsvFyDFa1oeHtJoK0WpfrkrHywNrE126sbAAB0UbEZbfaHpSOspIqMcqzpcNqqQVmuvnn+IeHhB0sgyY4ch8u2IHydU3qHx1/r2JdqL14+goi1pZy2dJ47nisuqEo+JJ3edQCS+78ECReSaqS1sh83w1lMYjV"
+    },
+    "CVB0": {
+      "iv": "W8aN/0Y6xZ3pQ16X",
+      "data": "/J9dA/r4rkeISPqtX74KDHRHVAd4GOR6GVk8f00hnJ8Ur/F9NsnPXeCniluv2ZaA0WkDkIRhd+lvrgaAy71uzmCooaMYuFTf2ov0GyoAyj7uFst7D3c9RHuwtmJvMiICX0FN/QkLvjU6lITLkwz7fCFqOiMzc3AQWuU4rA3+1qCYbMud0ublnFqoadHUV8/BvckGG3SmjT9gKXn7sORpUtManNG4iSasKzbf9LgtzZgYeLf03aX5kg=="
+    },
+    "401E": {
+      "iv": "5Sl3nXrNCwKg7OWH",
+      "data": "xM6HudJrp7k5gjtuFHmR0BLB4rKhMPMQgtBt1Dj6PmZ/Tvb+KoWWr9RKzzmrsnDLgJnO1qsID0qFtyVefEpMjlra3j0F9H+jVMGlcwB9KgQQ+b9/597jgRbUDatCpqhESnp7hN15cXHPgMD/1YpjKJsiKNoIrYgkxEkKK0zs97kbj3F+U1o+HwQTt5pO6HrQtfPKSJRcRbuxQ9b01w94bJx3MP5u7VlCPDHFWElpA5sL7uJZp5CbdQ=="
+    },
+    "NM6C": {
+      "iv": "zSY0fM21YzBPGefA",
+      "data": "gPOB4WGZMtY93n16UZuqeUvUkaKfccS0Iwgut/iIYsPuJ35fTSw5WKkS5YLifMaFnW5yqbPgBTPP/0ib74IO/plE2LYmIVNrBkFUtuJP8ThYnQ252TXheTa690MBI3+5p3hrpa9Gf5eUDKHZcSElwdpE4pqnhGLFwD3BvfUYvHiDuKesiDm/jSjEnjgZUMGcfzWUUgY7XEkWdS2xDYOV0zH5kRziFfoQwLOdO0VqxdsPLTU7qRw4UqAW"
+    }
+  }
+}
