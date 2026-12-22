@@ -73,6 +73,8 @@ test('CLI legado instala la clave, actualiza el generador y archiva antes de ent
   await expect(page.locator('#eyf-library-open')).toBeVisible();
   await expect(page.locator('#regInicio')).toHaveAttribute('readonly','');
   const result=await page.evaluate(async()=>{
+    // This loader fixture uses three synthetic bytes, not a presentation.
+    window.bridgeNormalizePptx=async blob=>blob;
     await fixtureEf();
     const decrypted=await EyfVaultCrypto.decrypt(window.fixtureEnvelopes.artifact);
     return {legacyBridge:window.legacyBridgeExecuted||false,legacyHelper:window.legacyHelperExecuted||false,keyFields:document.querySelectorAll('input[type=password]').length,events:fixtureEvents,bytes:Array.from(decrypted),download:fixtureDownload,metadata:window.fixtureEnvelopes.metadata,progress:document.getElementById('eyf-emission-progress').dataset.state};

@@ -48,6 +48,9 @@ async function setup(browser,{failure='',dropCloud=false,mode=true,numericIds=fa
   if(mode)await page.addScriptTag({path:join(root,'generador/modo-emision.js')});
   await page.addScriptTag({path:join(root,'generador/experiencia.js')});
   await page.addScriptTag({path:join(root,'generador/integracion.js')});
+  // This fixture tests emission state with synthetic bytes. The real PPTX
+  // normalizer is exercised separately with complete packages.
+  await page.evaluate(()=>{window.bridgeNormalizePptx=async blob=>blob;});
   await page.evaluate(()=>document.dispatchEvent(new Event('DOMContentLoaded')));
   return {page,network};
 }

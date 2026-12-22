@@ -42,6 +42,7 @@ async function numberingPage(browserOrContext,cloud){
   await page.addScriptTag({path:resolve(import.meta.dirname,'../../generador/reglas-datos.js')});
   await page.addScriptTag({path:process.env.VAULT_EXPERIENCE_SCRIPT||resolve(import.meta.dirname,'../../generador/experiencia.js')});
   await page.addScriptTag({path:process.env.VAULT_INTEGRATION_SCRIPT||resolve(import.meta.dirname,'../../generador/integracion.js')});
+  await page.evaluate(()=>{window.bridgeNormalizePptx=async blob=>blob;});
   return page;
 }
 
