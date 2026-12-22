@@ -1,0 +1,62 @@
+.eyf-portal footer.portal-footer {
+  display: block;
+  max-width: 1176px;
+  padding: 0 0 24px;
+  border: 0;
+}
+.contacto {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 28px;
+  padding: 28px 32px;
+  border: 1px solid #dde5e9;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 8px 28px #102e4209;
+}
+.contacto .contacto-kicker {
+  margin: 0 0 7px;
+  color: #a51f29;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+}
+.contacto h2 { margin: 0 0 7px; color: #102e42; }
+.contacto-intro > p:last-child { margin: 0; font-size: 14px; line-height: 1.5; }
+.contacto-telefonos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.contacto-telefonos a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 12px;
+  border: 1px solid #dce5ea;
+  border-radius: 12px;
+  background: #f4f7f8;
+  color: #102e42;
+  text-decoration: none;
+}
+.contacto-telefonos a:hover { border-color: #d72830; background: #fff5f5; }
+.contacto-telefonos a:focus-visible { outline: 2px solid #102e42; outline-offset: 3px; }
+.contacto-telefonos svg { width: 21px; height: 21px; flex: none; color: #b4232b; }
+.contacto-telefonos small, .contacto-telefonos strong { display: block; }
+.contacto-telefonos small { font-size: 11px; color: #536d7d; }
+.contacto-telefonos strong { font-size: 15px; white-space: nowrap; }
+.portal-footer-meta { display: flex; justify-content: space-between; gap: 12px; padding-top: 20px; }
+@media (max-width: 1250px) {
+  .eyf-portal footer.portal-footer { margin: 0 32px; }
+}
+@media (max-width: 850px) {
+  .contacto { grid-template-columns: 1fr; gap: 18px; }
+}
+@media (max-width: 550px) {
+  .eyf-portal footer.portal-footer { margin: 0 20px; padding: 0 0 20px; }
+  .contacto { padding: 22px 18px; }
+  .contacto-telefonos { grid-template-columns: 1fr; }
+  .portal-footer-meta { display: block; }
+}

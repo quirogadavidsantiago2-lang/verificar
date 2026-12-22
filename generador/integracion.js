@@ -91,7 +91,35 @@ async function bridgeBeginEmission(participants) {
   return published;
 }
 
+// Rebuild the presentation as a standard compressed ZIP before saving it.
+// This also checks the XML and CRCs of the actual bytes delivered to Office.
+async function bridgeNormalizePptx(blob) {
+  if(typeof JSZip!=='function'||typeof DOMParser!=='function')
+    throw new Error('Actualiza el generador para exportar PowerPoint.');
+  try {
+    const source=await JSZip.loadAsync(await blob.arrayBuffer(),{checkCRC32:true});
+    for(const path of ['[Content_Types].xml','_rels/.rels','ppt/presentation.xml','ppt/_rels/presentation.xml.rels'])
+      if(!source.file(path))throw new Error('Parte ausente');
+    const output=new JSZip();
+    for(const [path,entry] of Object.entries(source.files)){
+      if(entry.dir)continue;
+      const bytes=await entry.async('uint8array');
+      if(/\.(?:xml|rels)$/i.test(path)){
+        const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+        const doc=new DOMParser().parseFromString(text,'application/xml');
+        if(doc.getElementsByTagName('parsererror').length)throw new Error('XML incompleto');
+      }
+      output.file(path,bytes,{createFolders:false});
+    }
+    return await output.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:6},
+      mimeType:'application/vnd.openxmlformats-officedocument.presentationml.presentation'});
+  } catch {
+    throw new Error('No se pudo preparar un PowerPoint válido. No se descargó el archivo.');
+  }
+}
+
 async function bridgeFinishEmission(batch, blob, name) {
+  if(typeof name==='string'&&/\.pptx$/i.test(name))blob=await bridgeNormalizePptx(blob);
   if(batch && batch.test===true){
     const filename='PRUEBA_NO_VALIDA_'+String(name||'Certificados.pptx').replace(/^PRUEBA_NO_VALIDA_/, '');
     EyfExperience.stage('done','PRUEBA SIN VALIDEZ: archivo local preparado. No se publicó ningún lote ni se consumieron números Rgi.');
