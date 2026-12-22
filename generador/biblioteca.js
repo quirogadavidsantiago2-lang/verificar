@@ -294,7 +294,18 @@
       });
       return details;
     }
-    async function download(entry, button) {
+    let conversionPromise;
+    function conversion() {
+      if (global.EyfFileConversion) return Promise.resolve(global.EyfFileConversion);
+      if (!conversionPromise) conversionPromise = new Promise((resolve, reject) => {
+        const tag = doc.createElement('script'); tag.src = 'conversion-archivos.js?v=1';
+        tag.onload = () => global.EyfFileConversion ? resolve(global.EyfFileConversion) : reject(Error('El conversor no está disponible.'));
+        tag.onerror = () => { tag.remove(); reject(Error('No se pudo cargar el conversor. Actualiza la página.')); };
+        doc.head.append(tag);
+      }).catch(error => { conversionPromise = null; throw error; });
+      return conversionPromise;
+    }
+    async function download(entry, button, format) {
       if (activeOperation) return;
       let client, provider;
       try { client = requireBridge(); provider = requireCrypto(); }
@@ -317,9 +328,16 @@
         if (cancelled) return;
         if (bytes.byteLength !== entry.meta.file.size || await digest(bytes) !== entry.meta.file.sha256) throw new Error('El archivo no coincide con el original. No se descargó.');
         if (cancelled) return;
-        const blob = new global.Blob([bytes], { type: entry.meta.file.mime });
+        let blob = new global.Blob([bytes], { type: entry.meta.file.mime });
+        let filename = safeName(entry.meta.file.name);
+        if (format) {
+          setStatus('Convirtiendo el archivo en este equipo…');
+          const converter = await conversion();
+          blob = format === 'pdf' ? await converter.toPDF(blob) : await converter.toPowerPoint(blob, (n, total) => setStatus('Convirtiendo página ' + n + ' de ' + total + '…'));
+          filename = filename.replace(/\.(pptx|pdf)$/i, '') + '.' + format;
+        }
         const url = global.URL.createObjectURL(blob), link = doc.createElement('a');
-        link.href = url; link.download = safeName(entry.meta.file.name); link.hidden = true; doc.body.append(link); link.click(); link.remove();
+        link.href = url; link.download = filename; link.hidden = true; doc.body.append(link); link.click(); link.remove();
         global.setTimeout(() => global.URL.revokeObjectURL(url), 2000);
         await markPublished(entry.meta.lote);
         setStatus('Archivo descargado desde tu biblioteca. Se conservaron sus códigos y números de registro.');
@@ -383,12 +401,18 @@
         const namesText = names.slice(0, 4).join(' · ') + (names.length > 4 ? ' · +' + (names.length - 4) + ' personas' : '');
         card.append(element('p', 'eyf-library-names', namesText));
         card.append(element('p', 'eyf-library-filename', 'Archivo: ' + safeName(meta.file.name)), certificateDetails(entry));
+        if (fileType === 'PDF' && entry.pending === false) card.append(element('p', 'eyf-library-verify-note', 'Al convertir a PowerPoint, cada página se guarda como imagen.'));
         const footer = element('footer'), fileType = /\.pdf$/i.test(meta.file.name) ? 'PDF' : 'PowerPoint';
         footer.append(element('span', '', fileType + ' · ' + Math.max(1, Math.round(meta.file.size / 1024)) + ' KB'));
         const button = element('button', '', entry.pending ? 'Continuar y descargar' : 'Descargar ' + (fileType === 'PDF' ? 'PDF' : 'PowerPoint'));
         button.type = 'button'; button.dataset.action = entry.pending ? 'resume' : 'download'; button.disabled = !!activeOperation; button.onclick = () => void download(entry, button);
         const actions = element('div', 'eyf-library-file-actions'); actions.append(button);
         if (entry.pending === false) {
+          const alternate = fileType === 'PDF' ? 'pptx' : 'pdf';
+          const convert = element('button', '', 'Descargar ' + (alternate === 'pdf' ? 'PDF' : 'PowerPoint'));
+          convert.type = 'button'; convert.dataset.action = 'convert'; convert.disabled = !!activeOperation;
+          convert.title = alternate === 'pptx' ? 'Cada página se convierte en una diapositiva como imagen.' : 'Convierte una copia del PowerPoint a PDF.';
+          convert.onclick = () => void download(entry, convert, alternate); actions.append(convert);
           const removeButton = element('button', '', 'Eliminar'); removeButton.type = 'button'; removeButton.dataset.action = 'delete'; removeButton.disabled = !!activeOperation;
           removeButton.setAttribute('aria-label', 'Eliminar de la biblioteca el lote ' + meta.lote); removeButton.onclick = () => void remove(entry, removeButton); actions.append(removeButton);
         }
