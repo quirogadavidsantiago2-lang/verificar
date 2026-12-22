@@ -124,25 +124,33 @@
     const slideIds=descendants(presentation,PRESENTATION,'sldId');
     if(!slideIds.length||slideIds.length>1000)throw Error('Divide la emisión PDF en hasta 1000 personas.');
     const imageCache=new Map();
+    async function imageFor(relation){
+      const path=relation?.getAttribute('Target')||'';
+      if(!/^\.\.\/media\/[A-Za-z0-9_.-]+\.(?:png|jpe?g)$/i.test(path)||relation.getAttribute('TargetMode')==='External')throw Error('La imagen de la plantilla PDF no es compatible.');
+      if(!imageCache.has(path)){
+        const file=zip.file('ppt/'+path.slice(3));if(!file)throw Error('Falta una imagen de la plantilla PDF.');
+        const bytes=await file.async('uint8array');if(bytes.length>15*1024*1024)throw Error('La imagen de la plantilla PDF es demasiado grande.');
+        imageCache.set(path,/\.png$/i.test(path)?await document.embedPng(bytes):await document.embedJpg(bytes));
+      }
+      return imageCache.get(path);
+    }
     for(const [index,id]of slideIds.entries()){
       const rel=slideTargets.get(id.getAttributeNS(OFFICE,'id')),target=rel?.getAttribute('Target')||'';
       if(!/^slides\/slide\d+\.xml$/.test(target)||rel?.getAttribute('TargetMode')==='External')throw Error('La relación de la plantilla PDF no es válida.');
       const slide=await read('ppt/'+target),rels=await read('ppt/slides/_rels/'+target.split('/').at(-1)+'.rels');
       const images=new Map(descendants(rels,RELATIONSHIPS,'Relationship').filter(rel=>rel.getAttribute('Type')===OFFICE+'/image').map(rel=>[rel.getAttribute('Id'),rel]));
       const page=document.addPage([width,height]);page.drawRectangle({x:0,y:0,width,height,color:global.PDFLib.rgb(1,1,1)});
+      const background=descendants(slide,PRESENTATION,'bg')[0],backgroundBlip=descendants(background,DRAWING,'blip')[0];
+      if(backgroundBlip){
+        const image=await imageFor(images.get(backgroundBlip.getAttributeNS(OFFICE,'embed')));
+        page.drawImage(image,{x:0,y:0,width,height});
+      }
       const tree=descendants(slide,PRESENTATION,'spTree')[0];if(!tree)throw Error('Falta el diseño de la plantilla PDF.');
       for(const shape of Array.from(tree.children)){
         if(shape.localName==='pic'){
           const blip=descendants(shape,DRAWING,'blip')[0],relation=images.get(blip?.getAttributeNS(OFFICE,'embed'));
-          const path=relation?.getAttribute('Target')||'';
-          if(!/^\.\.\/media\/[A-Za-z0-9_.-]+\.(?:png|jpe?g)$/i.test(path)||relation.getAttribute('TargetMode')==='External')throw Error('La imagen de la plantilla PDF no es compatible.');
           const crop=descendants(shape,DRAWING,'srcRect')[0];if(crop&&Array.from(crop.attributes).some(attr=>Number(attr.value)!==0))throw Error('La plantilla PDF requiere una imagen sin recortes.');
-          if(!imageCache.has(path)){
-            const file=zip.file('ppt/'+path.slice(3));if(!file)throw Error('Falta una imagen de la plantilla PDF.');
-            const bytes=await file.async('uint8array');if(bytes.length>15*1024*1024)throw Error('La imagen de la plantilla PDF es demasiado grande.');
-            imageCache.set(path,/\.png$/i.test(path)?await document.embedPng(bytes):await document.embedJpg(bytes));
-          }
-          const box=geometry(shape);page.drawImage(imageCache.get(path),{x:box.x,y:height-box.top-box.height,width:box.width,height:box.height});
+          const image=await imageFor(relation),box=geometry(shape);page.drawImage(image,{x:box.x,y:height-box.top-box.height,width:box.width,height:box.height});
         }else if(shape.localName==='sp'){
           const props=child(shape,'spPr'),fill=child(props,'solidFill');
           if(fill){const box=geometry(shape);page.drawRectangle({x:box.x,y:height-box.top-box.height,width:box.width,height:box.height,color:rgb(hex(props,'FFFFFF'))});}
