@@ -8,6 +8,8 @@ test('el pie del verificador muestra las líneas de contacto en móvil y escrito
     await expect(contacto).toBeVisible();
     await expect(contacto.locator('a[href="tel:32029019068"]')).toBeVisible();
     await expect(contacto.locator('a[href="tel:3186782931"]')).toBeVisible();
+    await expect(contacto.locator('a[href="mailto:eyfgrupoempresarial2022@gmail.com"]')).toBeVisible();
+    await expect(contacto.locator('a[href="mailto:gestionefgrupoempresarial@gmail.com"]')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
 });
