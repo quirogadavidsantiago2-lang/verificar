@@ -393,7 +393,7 @@
         results.append(empty); return;
       }
       for (const entry of visible.slice(previousCount)) {
-        const meta = entry.meta, card = element('article', 'eyf-library-card'); card.dataset.lote = meta.lote;
+        const meta = entry.meta, card = element('article', 'eyf-library-card'), fileType = /\.pdf$/i.test(meta.file.name) ? 'PDF' : 'PowerPoint'; card.dataset.lote = meta.lote;
         const badge = element('span', 'eyf-library-badge', entry.pending ? 'Pendiente de publicación' : 'Guardado en línea'); badge.dataset.pending = String(entry.pending);
         card.append(badge, element('h3', '', meta.course || 'Certificados de formación'));
         const rows = Object.values(meta.batch.registros), names = rows.map(row => row.n);
@@ -402,7 +402,7 @@
         card.append(element('p', 'eyf-library-names', namesText));
         card.append(element('p', 'eyf-library-filename', 'Archivo: ' + safeName(meta.file.name)), certificateDetails(entry));
         if (fileType === 'PDF' && entry.pending === false) card.append(element('p', 'eyf-library-verify-note', 'Al convertir a PowerPoint, cada página se guarda como imagen.'));
-        const footer = element('footer'), fileType = /\.pdf$/i.test(meta.file.name) ? 'PDF' : 'PowerPoint';
+        const footer = element('footer');
         footer.append(element('span', '', fileType + ' · ' + Math.max(1, Math.round(meta.file.size / 1024)) + ' KB'));
         const button = element('button', '', entry.pending ? 'Continuar y descargar' : 'Descargar ' + (fileType === 'PDF' ? 'PDF' : 'PowerPoint'));
         button.type = 'button'; button.dataset.action = entry.pending ? 'resume' : 'download'; button.disabled = !!activeOperation; button.onclick = () => void download(entry, button);
